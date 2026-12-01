@@ -163,7 +163,8 @@ fn read_settled(app:&AppHandle,token:&Token,scope:&Scope,key:&str)->ChatResult<O
 
 #[tauri::command(async)]
 pub fn remote_ui_write(app:AppHandle,token:Token,scope:Scope,value:Value)->ChatResult<Value> {
-    super::validate_token(&app,&token)?;let key=scope.key()?;let mut value=validate(&scope,value)?;
+    let key=scope.key()?;let mut value=validate(&scope,value)?;
+    // 防止延迟的旧草稿覆盖重新连接后保存的输入。
     let mode=app.state::<Coordinator>();let _gate=mode.gate(Some(&token),false)?;
     let mut conn=super::cache::connection(&app,&token)?;
     let tx=conn.transaction_with_behavior(TransactionBehavior::Immediate)?;

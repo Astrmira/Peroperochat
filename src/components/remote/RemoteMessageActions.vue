@@ -4,9 +4,10 @@
     <button v-if="unresolved" class="room-text-button" @click="$emit('pending')">{{ t('操作结果待核对，前往通知') }}</button>
     <div v-if="message && view === 'menu'" class="remote-action-menu">
       <button type="button" data-ui-tone="blue" @click="copy"><RemoteIcon name="copy" /><span><strong>{{ t('复制正文') }}</strong><small>{{ t('复制这条消息的文字') }}</small></span></button>
-      <button v-if="canFork" type="button" :disabled="busy || blocked || unresolved" @click="run(fork)"><RemoteIcon name="route" /><span><strong>{{ tr('从这里分支') }}</strong><small>{{ tr('复制到这条消息为止的记录，继续另一段对话') }}</small></span><RemoteIcon name="next" /></button>
+      <button type="button" data-ui-tone="violet" :disabled="busy || blocked || unresolved" @click="regenerateDirect"><RemoteIcon name="refresh" /><span><strong>{{ t('重新生成') }}</strong><small>{{ t('使用本轮输入直接重新生成回复') }}</small></span><RemoteIcon name="next" /></button>
       <button type="button" data-ui-tone="violet" :disabled="busy || blocked" @click="view = 'edit'"><RemoteIcon name="edit" /><span><strong>{{ t('编辑消息') }}</strong><small>{{ t('仅保存，或保存后重新生成') }}</small></span><RemoteIcon name="next" /></button>
-      <button type="button" data-ui-tone="amber" :disabled="busy || blocked || unresolved" @click="preview"><RemoteIcon name="refresh" /><span><strong>{{ t('回滚到此处') }}</strong><small>{{ t('撤回本轮及后续对话，预览相关文件变更') }}</small></span><RemoteIcon name="next" /></button>
+      <button v-if="canFork" type="button" :disabled="busy || blocked || unresolved" @click="run(fork)"><RemoteIcon name="route" /><span><strong>{{ tr('从这里分支') }}</strong><small>{{ tr('复制到这条消息为止的记录，继续另一段对话') }}</small></span><RemoteIcon name="next" /></button>
+      <button type="button" data-ui-tone="amber" :disabled="busy || blocked || unresolved" @click="preview"><RemoteIcon name="trash" /><span><strong>{{ t('撤回并回滚到此处') }}</strong><small>{{ t('撤回本轮及后续对话，预览相关文件变更') }}</small></span><RemoteIcon name="next" /></button>
     </div>
     <form v-if="view === 'edit'" @submit.prevent="saveOnly">
       <label class="remote-field">{{ t('消息正文') }}<textarea v-model="content" rows="8" maxlength="131072" required :disabled="busy" /></label>
@@ -27,20 +28,35 @@ import RemoteAction from './RemoteAction.vue'
 import RemoteIcon from './RemoteIcon.vue'
 import RemoteRewindPreview from './RemoteRewindPreview.vue'
 import { useRemoteManagement } from '../../composables/useRemoteManagement'
-import { performRemote, refreshRemotePendingRequests } from '../../stores/remote'
+import { applyRemoteQueueSnapshot, performRemote, refreshRemotePendingRequests } from '../../stores/remote'
 import { remoteClient } from '../../services/remote'
 import { t } from '../../i18n/remote'
 const tr = (source, values = []) => t(source, values, 'alignment')
-const props = defineProps({ threadId: { type: String, required: true }, agentId: String, message: Object, blocked: Boolean, canFork: Boolean })
+const props = defineProps({
+  threadId: { type: String, required: true },
+  agentId: String,
+  message: Object,
+  blocked: Boolean,
+  canFork: Boolean,
+  threadKind: String,
+  initialView: { type: String, default: 'menu' },
+  initialPreview: { type: Object, default: null },
+  initialPlanId: { type: String, default: null },
+})
 const emit = defineEmits(['close', 'updated', 'pending', 'forked'])
 const { token, read, run, guard, busy, error, unresolved, fail } = useRemoteManagement()
-const content = ref(props.message?.content || ''), view = ref('menu'), previewData = ref(null), plan = ref(null), phase = ref(''), notice = ref(''), discarding = ref(false)
+const content = ref(props.message?.content || '')
+const view = ref(props.initialPreview ? 'review' : props.message ? props.initialView : 'menu')
+const previewData = ref(props.initialPreview || null)
+const plan = ref(props.initialPlanId || null)
+const phase = ref(props.initialPlanId ? 'review' : '')
+const notice = ref(''), discarding = ref(false)
 async function action(value) { guard(); try { return await performRemote(value, { token }) } catch (failure) { fail(failure); throw failure } }
 async function refreshPending() { await refreshRemotePendingRequests().catch(() => {}) }
 function target(kind) { const id = props.message ? Number(props.message.messageId) : null; if (id !== null && (!Number.isSafeInteger(id) || id <= 0)) throw new Error('消息身份无效，请刷新后再操作'); return { kind, id: props.threadId, messageId: id, wholeThread: !props.message } }
 async function preview() { await run(async () => { const input = target('rewind'); previewData.value = await read('thread.rewind_preview', { id: props.threadId, body: { wholeThread: input.wholeThread, ...(input.messageId ? { messageId: input.messageId } : {}) } }); view.value = 'review' }) }
 function changed(kind = 'edit') { emit('updated', { kind }); window.dispatchEvent(new CustomEvent('ppc:conversation-changed', { detail: { token, threadId: props.threadId } })) }
-async function saveOnly() { await run(async () => { const input = target('rewind'); await action({ kind: 'edit_message', threadId: props.threadId, id: String(input.messageId), content: content.value, expectedRevision: props.message.revision }); guard(); changed(); emit('close') }) }
+async function saveOnly() { await run(async () => { const input = target('rewind'); await action({ kind: 'edit_message', threadId: props.threadId, id: String(input.messageId), content: content.value, expectedRevision: props.message.revision }); guard(); changed('edit'); emit('close') }) }
 async function fork() {
   const input = target('fork')
   const value = await action({ kind: 'fork_thread', id: props.threadId, messageId: input.messageId })
@@ -48,17 +64,49 @@ async function fork() {
   if (!value?.thread?.id) throw new Error(tr('服务端未返回新会话身份'))
   emit('forked', value.thread)
 }
+async function regenerateDirect() {
+  await run(async () => {
+    try {
+      notice.value = '正在请求重新生成…'
+      const input = target('rewind')
+      const result = await remoteClient.prepareRegeneration({
+        threadId: props.threadId,
+        agentId: props.agentId || '',
+        messageId: input.messageId,
+        content: props.message?.content || '',
+        revision: props.message.revision,
+        skipEdit: true,
+        threadKind: props.threadKind || null,
+        autoCommit: true,
+      }, token)
+      guard()
+      if (result.data.state === 'accepted') { if (result.data.queue) applyRemoteQueueSnapshot(props.threadId, result.data.queue); changed('regenerate'); emit('close'); return }
+      plan.value = result.data.planId; phase.value = result.data.state; previewData.value = result.data.preview || null; view.value = 'review'; notice.value = result.data.message || '请确认重新生成范围。'
+    } catch (failure) { fail(failure); throw failure }
+    finally { if (unresolved.value) refreshPending() }
+  })
+}
 async function prepare() {
   await run(async () => {
     try {
-      notice.value = '正在保存并请求重新生成…'
+      const unchanged = content.value === props.message?.content
+      notice.value = unchanged ? '正在请求重新生成…' : '正在保存并请求重新生成…'
       const input = target('rewind')
-      const result = await remoteClient.prepareRegeneration({ threadId: props.threadId, agentId: props.agentId || '', messageId: input.messageId, content: content.value, revision: props.message.revision }, token)
+      const result = await remoteClient.prepareRegeneration({
+        threadId: props.threadId,
+        agentId: props.agentId || '',
+        messageId: input.messageId,
+        content: content.value,
+        revision: props.message.revision,
+        skipEdit: unchanged,
+        threadKind: props.threadKind || null,
+        autoCommit: true,
+      }, token)
       guard()
-      if (result.data.state === 'accepted') { changed('regenerate'); emit('close'); return }
-      plan.value = result.data.planId; phase.value = result.data.state; previewData.value = result.data.preview || null; view.value = 'review'; notice.value = result.data.message || '消息修订已保存，请确认重新生成范围。'; changed()
+      if (result.data.state === 'accepted') { if (result.data.queue) applyRemoteQueueSnapshot(props.threadId, result.data.queue); changed('regenerate'); emit('close'); return }
+      plan.value = result.data.planId; phase.value = result.data.state; previewData.value = result.data.preview || null; view.value = 'review'; notice.value = result.data.message || '消息修订已保存，请确认重新生成范围。'; if (!unchanged) changed('edit')
     } catch (failure) { fail(failure); throw failure }
-    finally { refreshPending() }
+    finally { if (unresolved.value) refreshPending() }
   })
 }
 async function confirm() {
@@ -72,7 +120,7 @@ async function confirm() {
         if (data.state === 'rewound') { notice.value = data.message; changed('rewind'); return }
         plan.value = null; changed('rewind'); emit('close')
       } catch (failure) { fail(failure); throw failure }
-      finally { refreshPending() }
+      finally { if (unresolved.value) refreshPending() }
     } else {
       if (!previewData.value) throw new Error('请先读取回滚清单')
       try {
@@ -80,7 +128,7 @@ async function confirm() {
         guard(); if (data.state === 'review') { previewData.value = data.preview; notice.value = '回滚范围已变化，请重新确认。'; return }
         changed('rewind'); emit('close')
       } catch (failure) { fail(failure); throw failure }
-      finally { refreshPending() }
+      finally { if (unresolved.value) refreshPending() }
     }
   })
 }

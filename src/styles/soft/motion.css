@@ -14,37 +14,57 @@
 :is(.companion-surface, .remote-themed)[data-ui='soft'] :is(.message-reasoning, .group-reasoning)[open] > summary > .soft-fold-chevron { transform: rotate(180deg); }
 :is(.companion-surface, .remote-themed)[data-ui='soft'] :is(.remote-reasoning, .remote-tool-trace, .phase-fold, .model-advanced, .tool-timeline, .message-reasoning, .group-reasoning)[open] > :not(summary) { animation: soft-unfold 190ms var(--ui-ease); }
 :is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-panel.is-active, :is(.companion-surface, .remote-themed)[data-ui='soft'] .settings-panel-body { animation: soft-panel-arrive 210ms var(--ui-ease); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-page-stage { --page-enter-x: 18px; --page-leave-x: -10px; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-page-stage[data-direction='backward'] { --page-enter-x: -18px; --page-leave-x: 10px; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-enter-active { transition: opacity 190ms, transform 260ms var(--ui-spring); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-leave-active { transition: opacity 140ms, transform 190ms var(--ui-ease); pointer-events: none; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-enter-from { opacity: 0; transform: translate3d(var(--page-enter-x), 4px, 0) scale(.994); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-leave-to { opacity: 0; transform: translate3d(var(--page-leave-x), -2px, 0); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-enter-active { transition: opacity 180ms, transform 260ms var(--ui-spring); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-leave-active { transition: opacity 130ms, transform 170ms var(--ui-ease); pointer-events: none; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-enter-from { opacity: 0; transform: translate3d(0, 9px, 0) scale(.995); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-page-stage { --page-enter-x: 14px; --page-leave-x: -8px; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-page-stage[data-direction='backward'] { --page-enter-x: -14px; --page-leave-x: 8px; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-enter-active { transition: opacity 150ms, transform 210ms var(--ui-spring); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-leave-active { transition: opacity 110ms, transform 140ms var(--ui-ease); pointer-events: none; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-enter-from { opacity: 0; transform: translate3d(var(--page-enter-x), 3px, 0) scale(.996); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .workspace-page-leave-to { opacity: 0; transform: translate3d(var(--page-leave-x), -1px, 0); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-enter-active { transition: opacity 160ms, transform 220ms var(--ui-spring); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-leave-active { transition: opacity 110ms, transform 140ms var(--ui-ease); pointer-events: none; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-enter-from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.995); }
 :is(.companion-surface, .remote-themed)[data-ui='soft'] .app-route-leave-to { opacity: 0; transform: translate3d(0, -4px, 0); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-enter-active { transition: opacity 180ms; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-leave-active { transition: opacity 150ms; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-enter-active .room-drawer-panel { transition: transform 290ms var(--ui-spring); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-leave-active .room-drawer-panel { transition: transform 180ms var(--ui-ease); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-enter-from .room-drawer-panel { transform: translate3d(0, 28px, 0) scale(.985); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-leave-to .room-drawer-panel { transform: translate3d(0, 18px, 0) scale(.99); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-enter-active { transition: opacity 140ms; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-leave-active { transition: opacity 110ms; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-enter-active .room-drawer-panel { transition: transform 190ms var(--ui-spring); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-leave-active .room-drawer-panel { transition: transform 120ms var(--ui-ease); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-enter-from .room-drawer-panel { transform: translate3d(0, 16px, 0) scale(.985); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'].room-drawer-leave-to .room-drawer-panel { transform: translate3d(0, 10px, 0) scale(.99); }
 :is(.companion-surface, .remote-themed)[data-ui='soft'] .room-drawer-header > button:hover:not(:disabled) svg { transform: none; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .phase-pane-enter-active { transition: opacity 150ms, transform 210ms var(--ui-spring); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .phase-pane-leave-active { transition: opacity 110ms; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .phase-pane-enter-from { opacity: 0; transform: translateY(6px); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .little-feedback-enter-active { animation: soft-feedback-arrive 300ms var(--ui-spring) both; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .little-feedback-leave-active { transition: opacity 150ms, transform 180ms var(--ui-ease); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .phase-pane-enter-active { transition: opacity 140ms, transform 190ms var(--ui-spring); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .phase-pane-leave-active { transition: opacity 100ms; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .phase-pane-enter-from { opacity: 0; transform: translateY(5px); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .little-feedback-enter-active { animation: soft-feedback-arrive 260ms var(--ui-spring) both; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .little-feedback-leave-active { transition: opacity 130ms, transform 150ms var(--ui-ease); }
+/* 轻浮层、悬浮回底按钮与新发消息的弹性微动效，不重播历史内容。 */
+.soft-popover-enter-active { transition: opacity 130ms, transform 180ms var(--ui-spring); transform-origin: bottom left; }
+.soft-popover-leave-active { transition: opacity 95ms, transform 105ms var(--ui-ease); transform-origin: bottom left; pointer-events: none; }
+.soft-popover-enter-from { opacity: 0; transform: translate3d(0, 6px, 0) scale(.96); }
+.soft-popover-leave-to { opacity: 0; transform: translate3d(0, 4px, 0) scale(.97); }
+.soft-float-enter-active { transition: opacity 160ms, transform 220ms var(--ui-spring); }
+.soft-float-leave-active { transition: opacity 120ms, transform 130ms var(--ui-ease); pointer-events: none; }
+.soft-float-enter-from, .soft-float-leave-to { opacity: 0; transform: translate3d(0, 10px, 0) scale(.94); }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .chat-turn.is-outgoing { animation: soft-outgoing-arrive 210ms var(--ui-spring) both; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-purpose-action[aria-busy='true'] > svg { animation: soft-spin 900ms linear infinite; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-status-dot { animation: soft-status-pulse 1.5s ease-in-out infinite; }
 @keyframes soft-unfold { from { opacity: .45; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 @keyframes soft-panel-arrive { from { opacity: .45; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes soft-outgoing-arrive { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes soft-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes soft-status-pulse { 0%, 100% { transform: scale(.9); opacity: .55; box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 45%, transparent); } 50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 0 5px color-mix(in srgb, var(--ui-accent) 0%, transparent); } }
 @keyframes soft-feedback-arrive { 0% { opacity: 0; transform: translateY(9px) scale(.94); } 70% { opacity: 1; transform: translateY(-2px) scale(1.015); } 100% { opacity: 1; transform: none; } }
 @media (hover: hover) and (pointer: fine) {
   :is(.companion-surface, .remote-themed)[data-ui='soft'] :is(.phase-quick-grid, .remote-manager-grid, .room-menu-list, .settings-overview-group) > button:not(:disabled):hover { transform: translateY(-2px); border-color: var(--ui-accent); }
   :is(.companion-surface, .remote-themed)[data-ui='soft'] :is(.phase-quick-grid, .remote-manager-grid, .room-menu-list, .settings-overview-group) > button:not(:disabled):active { transform: translateY(1px) scale(.98); }
+  :is(.companion-surface, .remote-themed)[data-ui='soft'] .remote-jump-latest:hover { transform: translateY(-2px); border-color: var(--ui-accent); }
+  :is(.companion-surface, .remote-themed)[data-ui='soft'] .chat-send:not(:disabled):hover { transform: translateY(-1px) scale(1.03); }
+  :is(.companion-surface, .remote-themed)[data-ui='soft'] .chat-reply-actions .is-regenerate-action:not(:disabled):hover svg { transform: rotate(28deg); }
+  :is(.companion-surface, .remote-themed)[data-ui='soft'] .chat-reply-actions .is-copied svg,
+  :is(.companion-surface, .remote-themed)[data-ui='soft'] .chat-user-meta .is-copied svg { animation: soft-pop-check 260ms var(--ui-spring); }
 }
+@keyframes soft-pop-check { 0% { transform: scale(.65); } 65% { transform: scale(1.18); } 100% { transform: scale(1); } }
 /* 与系统及本机偏好保持一致；减弱动效时也取消 SVG 的点击动画。 */
-:is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'] *, :is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'] *::before, :is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'] *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+:is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'], :is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'] *, :is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'] *::before, :is(.companion-surface, .remote-themed)[data-ui='soft'][data-reduce-motion='true'] *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) {
   :is(.companion-surface, .remote-themed)[data-ui='soft'] *, :is(.companion-surface, .remote-themed)[data-ui='soft'] *::before, :is(.companion-surface, .remote-themed)[data-ui='soft'] *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

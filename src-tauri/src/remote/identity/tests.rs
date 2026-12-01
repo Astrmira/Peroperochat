@@ -36,7 +36,7 @@ fn connection_verification_requires_same_credentials_profile_and_runtime() {
         target: mode::Target::Remote { profile_id: original.id.clone() } };
     let now = std::time::Instant::now();
     let verified = super::super::VerifiedConnection {
-        token: token.clone(), profile: original.clone(),
+        token: token.clone(), profile: original.clone(), secret: "test-secret".into(),
         client: transport::client().unwrap(), checked_at: now,
     };
     assert!(verified.reusable(&token, &original, now));
@@ -46,7 +46,7 @@ fn connection_verification_requires_same_credentials_profile_and_runtime() {
     assert!(!verified.reusable(&token, &changed, now));
     changed = original.clone(); changed.endpoint = "https://other.invalid".into();
     assert!(!verified.reusable(&token, &changed, now));
-    assert!(!verified.reusable(&token, &original, now + std::time::Duration::from_secs(10)));
+    assert!(!verified.reusable(&token, &original, now + super::super::VERIFIED_CONNECTION_TTL));
 }
 fn fixture(profile:&Profile)->(mode::Coordinator,Token) {
     let root=std::env::temp_dir().join(format!("ppc-identity-{}",uuid::Uuid::new_v4())).join("data");

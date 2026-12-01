@@ -41,6 +41,8 @@ let queuedFrame = null
 let foregroundTimer = null
 let focusedSync = null
 let resumeNeeded = false
+let suspendedAt = 0
+let lastForegroundSyncAt = 0
 let recoveryEpoch = 0
 const blockedCodes = new Set(['REMOTE_CERTIFICATE_CHANGED', 'REMOTE_CERTIFICATE_UNTRUSTED', 'REMOTE_CERTIFICATE_EXPIRED', 'REMOTE_CERTIFICATE_INVALID', 'REMOTE_AUTH_REQUIRED', 'REMOTE_IDENTITY_CHANGED', 'REMOTE_INCOMPATIBLE', 'CREDENTIAL_UNAVAILABLE', 'PROFILE_NOT_FOUND', 'INVALID_PROFILE'])
 const offlineCodes = new Set(['REMOTE_NETWORK', 'REMOTE_HTTP', 'REMOTE_RATE_LIMIT'])
@@ -70,9 +72,9 @@ export function focusRemoteThread(id) {
 }
 export function suspendRemote() {
   resumeNeeded = true
+  suspendedAt = Date.now()
   clearTimeout(foregroundTimer); foregroundTimer = null
   cancelAnimationFrame(queuedFrame); queuedFrame = null; queuedFrames = []
-  for (const view of remoteViews.values()) view.stale = true
 }
 function replaceStalledReads() {
   recoveryEpoch++; pendingVersion++; notificationVersion++; reconciliation = null
@@ -91,6 +93,7 @@ async function synchronizeFocusedThread() {
   const token = currentToken()
   const read = query => terminalReads.has(key(query)) ? Promise.resolve(null) : readRemote(query, { allowCached: false })
   const promise = (async () => {
+    lastForegroundSyncAt = Date.now()
     await Promise.allSettled([
       read({ kind: 'conversation', id: threadId, pageSize: remoteConversationPageSize, beforeCursor: null }),
       read({ kind: 'queue', id: threadId }),
@@ -153,7 +156,7 @@ export function clearRemoteState() {
   generation++
   recoveryEpoch++
   remoteClient.resetReads()
-  clearTimeout(foregroundTimer); foregroundTimer = null; focusedSync = null; resumeNeeded = false
+  clearTimeout(foregroundTimer); foregroundTimer = null; focusedSync = null; resumeNeeded = false; suspendedAt = 0; lastForegroundSyncAt = 0
   cancelAnimationFrame(queuedFrame); queuedFrame = null; queuedFrames = []
   clearTimeout(refreshTimer)
   refreshTimer = null
@@ -257,6 +260,7 @@ export async function reconcileRemotePendingRequests() {
   const promise = (async () => {
     await refreshRemotePendingRequests()
     const candidates = [...remotePendingRequests.values()].filter(item => item.state === 'unknown' && (item.context?.transport === 'queue' || item.context?.kind === 'chat' && item.result?.messageId))
+    if (!candidates.length) return
     const workers = Array.from({ length: Math.min(2, candidates.length) }, async () => {
       while (candidates.length) {
         assertToken(token, 'remote')
@@ -344,9 +348,23 @@ async function listenOnce() {
         scheduleQueuedSurface(event.data.payload.frame)
         return
       }
-      // Gateway 只触发读模型失效；不把通知回放当作新消息或自行计算业务状态。
-      for (const view of remoteViews.values()) view.stale = true
-      scheduleRefresh()
+      // 持久通知只需刷新收件箱，不触发全量聊天与队列重读。
+      if (event.kind === 'gateway' && event.data?.payload?.action === 'durable_notification') {
+        scheduleNotifications()
+        return
+      }
+      const action = event.data?.payload?.action
+      const payloadThread = event.data?.payload?.threadId || null
+      if (event.kind === 'gateway' && action === 'state_update') {
+        markViewsStale({ kinds: ['agent_state'], threadId: payloadThread })
+      } else if (event.kind === 'gateway' && typeof action === 'string' && action.startsWith('task_')) {
+        markViewsStale({ kinds: ['tasks', 'task_counts', 'task', 'task_projection', 'task_deliveries'] })
+      } else if (event.kind === 'gateway' && typeof action === 'string' && action.startsWith('queue_')) {
+        markViewsStale({ kinds: ['queue', 'queue_live', 'active_executions'], threadId: payloadThread })
+      } else {
+        // 其余未细分事件或 snapshot_required 回退为按需失效，保证投影权威性。
+        markViewsStale()
+      }
       const taskQuery = taskResultQuery(event.data?.payload, event.data?.replayed === true)
       if (taskQuery) {
         const requestGeneration = generation
@@ -354,7 +372,7 @@ async function listenOnce() {
           if (requestGeneration === generation && opensTaskResult(task)) remoteState.pendingTaskResult = task
         }).catch(() => { /* 暂时读取失败仍可从任务历史和持久通知查看，不重放完成动作。 */ })
       }
-      if (event.kind === 'snapshot_required' || event.data?.payload?.action === 'durable_notification') scheduleNotifications()
+      if (event.kind === 'snapshot_required') scheduleNotifications()
       return
     }
     const execution = remoteExecutions.get(event.requestId)
@@ -404,12 +422,13 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
   remoteViews.set(id, { ...previous, query, requestVersion, loading: true, error: null })
   try {
     if (!cachedOnly && allowCached && previous?.data == null) {
-      // 缓存先供阅读；同一次请求的服务端结果随后直接替换，不用缓存开启写操作。
-      const saved = await queryOnce(query, true, token).catch(() => null)
-      assertToken(token, 'remote'); assertReadable(query)
-      const view = remoteViews.get(id)
-      if (saved?.data != null && view?.requestVersion === requestVersion && view.loading) Object.assign(view, { data: saved.data, cached: true, stale: true })
-      noteReadable(query, saved?.data)
+      // 并行读取本地缓存与远端权威投影：不让本地 SQLite I/O 阻塞网络首包发出。
+      queryOnce(query, true, token).then(saved => {
+        try { assertToken(token, 'remote'); assertReadable(query) } catch { return }
+        const view = remoteViews.get(id)
+        if (saved?.data != null && view?.requestVersion === requestVersion && view.loading) Object.assign(view, { data: saved.data, cached: true, stale: true })
+        noteReadable(query, saved?.data)
+      }).catch(() => {})
     }
     const result = await queryOnce(query, cachedOnly, token)
     assertToken(token, 'remote')
@@ -552,10 +571,93 @@ export async function initializeRemote() {
   initialization = { version, epoch, promise }
   try { await promise } finally { if (initialization?.promise === promise) { initialization = null; remoteState.initializing = false } }
 }
+/** @typedef {{ kinds: string[], threadId?: string | null }} RemoteViewFilter */
+/** @typedef {{ all: true } | RemoteViewFilter | null} RemoteWriteScope */
+
+/** @param {RemoteViewFilter | null} [scope] */
+function markViewsStale(scope = null) {
+  let touched = false
+  for (const view of remoteViews.values()) {
+    if (!scope) { view.stale = true; touched = true; continue }
+    const { kinds, threadId } = scope
+    if (kinds && !kinds.includes(view.query.kind)) continue
+    const viewThread = queryThread(view.query)
+    if (threadId && viewThread && viewThread !== threadId) continue
+    view.stale = true
+    touched = true
+  }
+  if (touched) scheduleRefresh()
+}
+function patchThreadMetadata(id, updater) {
+  const query = { kind: 'thread', id }
+  const current = remoteViews.get(key(query))
+  if (!current?.data?.thread) return
+  const nextThread = updater({ ...current.data.thread })
+  remoteViews.set(key(query), { ...current, data: { ...current.data, thread: nextThread }, cached: false, stale: false })
+}
+function patchConversationProjection(threadId, projection) {
+  if (!threadId || projection?.protocolVersion !== 1 || !Array.isArray(projection.messages) || !Array.isArray(projection.surfaces)) return false
+  const updatedMessages = new Map(projection.messages.map(item => [item.messageId, item]))
+  const updatedSurfaces = new Map(projection.surfaces.map(item => [item.surfaceId, item]))
+  let patched = false
+  for (const [name, view] of remoteViews) {
+    if (view.query.kind !== 'conversation' || view.query.id !== threadId || !view.data) continue
+    const messages = (view.data.messages || []).map(item => updatedMessages.get(item.messageId) || item)
+    const surfaces = (view.data.surfaces || []).map(item => updatedSurfaces.get(item.surfaceId) || item)
+    remoteViews.set(name, { ...view, data: { ...view.data, messages, surfaces }, cached: false, stale: false })
+    patched = true
+  }
+  return patched
+}
+/** @returns {RemoteWriteScope} */
+function actionStaleScope(action) {
+  const threadId = action.threadId || action.id || null
+  switch (action.kind) {
+    case 'edit_message': return { kinds: ['agent_state'], threadId }
+    case 'interaction_mode':
+    case 'execution_mode':
+    case 'thread_tools': return { kinds: ['thread', 'thread_tools'], threadId }
+    case 'rename_thread': return { kinds: ['threads'], threadId: null }
+    case 'create_thread':
+    case 'fork_thread':
+    case 'delete_thread': return { kinds: ['threads'], threadId: null }
+    case 'stop_chat':
+    case 'queue_item':
+    case 'queue_control':
+    case 'queue_order': return { kinds: ['queue', 'queue_live', 'active_executions'], threadId }
+    case 'rewind':
+    case 'reset_thread': return { kinds: ['conversation', 'queue', 'queue_live', 'active_executions', 'agent_state', 'plan', 'threads'], threadId }
+    case 'dispatch_task':
+    case 'task_control': return { kinds: ['tasks', 'task_counts', 'task', 'task_projection', 'task_deliveries'] }
+    case 'room_message': return { kinds: ['rooms', 'room'] }
+    case 'latest_thread': return null
+    default: return { all: true }
+  }
+}
+/** @returns {RemoteWriteScope} */
+function manageStaleScope(request) {
+  const op = request?.operation || ''
+  const threadId = request?.id || request?.body?.threadId || null
+  if (op === 'thread.save_models' || op === 'thread.save_skills') return { kinds: ['thread', 'thread_tools'], threadId }
+  if (op.startsWith('thread.')) return { kinds: ['thread', 'thread_tools', 'active_executions', 'agent_state'], threadId }
+  if (op.startsWith('agents.')) return { kinds: ['agents', 'agent', 'agent_state', 'tools'] }
+  if (op.startsWith('owner_avatar')) return { kinds: ['owner_avatar'] }
+  if (op.startsWith('memories.')) return { kinds: ['memories', 'memory_source'] }
+  if (op.startsWith('documents.')) return { kinds: ['documents', 'document'] }
+  if (op.startsWith('tasks.')) return { kinds: ['tasks', 'task_counts', 'task', 'task_projection', 'task_deliveries'] }
+  if (op.startsWith('rooms.') || op.startsWith('facilities.') || op.startsWith('butler.')) return { kinds: ['rooms', 'room', 'room_members'] }
+  if (op.startsWith('scheduler.')) return { kinds: ['reminders'] }
+  if (op.startsWith('workspace.')) return { kinds: ['workspace_tree', 'workspace_file'] }
+  if (op.startsWith('mcp.') || op.startsWith('packages.') || op.startsWith('skills.')) return { kinds: ['tools', 'thread_tools'] }
+  if (op.startsWith('reset.')) return { all: true }
+  // configs/models/providers/prompts/voice/terminals/tarot 等管理配置不污染会话投影视图。
+  return null
+}
 export async function performRemote(action, options) {
   const token = options?.token || currentToken()
   assertToken(token, 'remote')
   let failed = false
+  let scope = actionStaleScope(action)
   try {
     const result = await remoteClient.action(action, { ...options, token })
     assertToken(token, 'remote')
@@ -565,47 +667,83 @@ export async function performRemote(action, options) {
       const query = { kind: 'thread', id: action.id }
       remoteViews.set(key(query), { query, data: result.data, cached: false, stale: true, loading: false })
     }
+    // 直接用服务端权威返回局部更新内存视图，避免界面再空等一轮全量拉取。
+    if (action.kind === 'edit_message' && !patchConversationProjection(action.threadId, result.data)) {
+      scope = { kinds: ['conversation', 'agent_state'], threadId: action.threadId }
+    }
+    if (action.kind === 'interaction_mode') {
+      patchThreadMetadata(action.id, thread => ({ ...thread, ...(result.data?.thread || {}), interactionMode: result.data?.thread?.interactionMode || action.mode }))
+    }
+    if (action.kind === 'execution_mode') {
+      patchThreadMetadata(action.id, thread => ({ ...thread, ...(result.data?.thread || {}), executionMode: result.data?.thread?.executionMode || action.mode }))
+    }
+    if (action.kind === 'rename_thread') {
+      const nextTitle = result.data?.thread?.title || action.title
+      patchThreadMetadata(action.id, thread => ({ ...thread, title: nextTitle }))
+      for (const [name, view] of remoteViews) {
+        if (view.query.kind === 'threads' && Array.isArray(view.data?.items)) {
+          remoteViews.set(name, { ...view, data: { ...view.data, items: view.data.items.map(item => item.id === action.id ? { ...item, title: nextTitle } : item) } })
+        }
+      }
+    }
+    if (['queue_item', 'queue_control', 'queue_order'].includes(action.kind) && result.data?.threadId === action.threadId && Array.isArray(result.data?.items)) {
+      const query = { kind: 'queue', id: action.threadId }
+      remoteViews.set(key(query), { query, data: result.data, cached: false, stale: false, loading: false })
+    }
     return result.data
   }
   catch (error) { failed = true; throw error }
-  finally { await settleRemoteWrite(token, failed) }
+  finally { await settleRemoteWrite(token, failed, scope) }
 }
 export async function manageRemote(request, options) {
   const token = options?.token || currentToken()
   assertToken(token, 'remote')
   let failed = false
+  const scope = manageStaleScope(request)
   try { return (await remoteClient.manage(request, { ...options, token })).data }
   catch (error) { failed = true; throw error }
-  finally { await settleRemoteWrite(token, failed) }
+  finally { await settleRemoteWrite(token, failed, scope) }
 }
 export async function submitRemoteInput(input, options) {
   const token = currentToken()
   let failed = false
+  const scope = { kinds: ['approvals', 'questions', 'conversation', 'queue', 'queue_live', 'active_executions', 'tasks', 'task_counts', 'task', 'task_projection'] }
   try { return (await remoteClient.submitInput(input, { ...options, token })).data.projection }
   catch (error) { failed = true; throw error }
-  finally { await settleRemoteWrite(token, failed) }
+  finally { await settleRemoteWrite(token, failed, scope) }
 }
 // 成功的写入立即交还调用方，待核对记录与视图刷新在后台完成；
 // 失败时结果可能未知，调用方会据此锁定重复提交，因此仍等待待核对记录刷新后再抛出。
-async function settleRemoteWrite(token, failed) {
-  const follow = afterRemoteWrite(token)
+/** @param {RemoteWriteScope} [scope] */
+async function settleRemoteWrite(token, failed, scope = { all: true }) {
+  const follow = afterRemoteWrite(token, failed, scope)
   if (failed) await follow
 }
-async function afterRemoteWrite(token) {
+/** @param {RemoteWriteScope} [scope] */
+async function afterRemoteWrite(token, failed = false, scope = { all: true }) {
   try {
     assertToken(token, 'remote')
-    for (const view of remoteViews.values()) view.stale = true
-    scheduleRefresh()
-    await refreshRemotePendingRequests()
-    if (remoteState.connection === 'online') reconcileRemotePendingRequests().catch(error => {
-      try { assertToken(token, 'remote') } catch { return }
-      remoteState.pendingError = error.message
-    })
+    if (scope) markViewsStale('all' in scope ? null : scope)
+    // 成功写入已由原生落盘为 completed；仅在失败或已有待核对记录时才读取并核对 pending 表，避免无谓的多次 SQLite 扫描。
+    if (failed || remotePendingRequests.size > 0) {
+      await refreshRemotePendingRequests()
+      if (remoteState.connection === 'online' && [...remotePendingRequests.values()].some(item => item.state === 'unknown')) {
+        reconcileRemotePendingRequests().catch(error => {
+          try { assertToken(token, 'remote') } catch { return }
+          remoteState.pendingError = error.message
+        })
+      }
+    }
   } catch (error) {
     try { assertToken(token, 'remote') } catch { return }
     // 保留原命令结果，单独公开核对记录刷新错误，供后续界面展示。
     remoteState.pendingError = error.message
   }
+}
+export function applyRemoteQueueSnapshot(threadId, data) {
+  if (!threadId || data?.threadId !== threadId || !Array.isArray(data?.items)) return
+  const query = { kind: 'queue', id: threadId }
+  remoteViews.set(key(query), { query, data, cached: false, stale: false, loading: false })
 }
 export function stageRemoteChat(input, requestId) {
   assertToken(currentToken(), 'remote')
@@ -621,6 +759,7 @@ export async function sendRemoteChat(input, { requestId = crypto.randomUUID() } 
   const outgoing = stageRemoteChat(input, requestId)
   const execution = reactive({ requestId, threadId: input.threadId, input: { ...input }, startedAt: Date.now(), state: 'observing', frame: null, presentation: createRemoteSurfaceState(), revision: 0, needsRefresh: false, error: null })
   let submitted = false
+  let failed = false
   try {
     assertReadable({ kind: 'thread', id: input.threadId })
     // 展示缓存可以释放，待确认操作由独立的持久化记录恢复。
@@ -643,6 +782,7 @@ export async function sendRemoteChat(input, { requestId = crypto.randomUUID() } 
     const query = { kind: 'queue', id: input.threadId }
     remoteViews.set(key(query), { query, data: result.data, cached: false, stale: false, loading: false })
   } catch (error) {
+    failed = true
     try { assertToken(token, 'remote') } catch { throw error }
     if (!submitted) error.outcome = 'not_sent'
     execution.state = ['not_sent', 'rejected', 'failed'].includes(error.outcome) ? error.outcome : 'unknown'
@@ -650,8 +790,8 @@ export async function sendRemoteChat(input, { requestId = crypto.randomUUID() } 
     Object.assign(outgoing, { state: execution.state, error: error.message })
     throw error
   } finally {
-    // 回执先交还输入框，列表同步独立完成。
-    if (submitted) afterRemoteWrite(token).catch(() => {})
+    // 回执先交还输入框，仅精准刷新当前会话相关投影，不再全量标脏其他视图。
+    if (submitted) afterRemoteWrite(token, failed, { kinds: ['active_executions', 'agent_state'], threadId: input.threadId }).catch(() => {})
     const refresh = async () => { try {
       assertToken(token, 'remote')
       execution.needsRefresh = true
@@ -735,8 +875,7 @@ function applyQueuedSurface(frame) {
     execution.needsRefresh ||= execution.presentation.needsRefresh
     if (['surface.commit', 'surface.settled', 'surface.fail', 'surface.dispose'].includes(operation.type)) {
       execution.state = operation.type === 'surface.fail' ? 'failed' : 'completed'; execution.needsRefresh = true
-      for (const view of remoteViews.values()) if (['conversation', 'queue', 'queue_live', 'agent_state', 'active_executions'].includes(view.query.kind)) view.stale = true
-      scheduleRefresh()
+      markViewsStale({ kinds: ['conversation', 'queue', 'queue_live', 'agent_state', 'active_executions'], threadId })
     }
   } catch (error) { execution.needsRefresh = true; execution.error = error.message }
 }
@@ -769,9 +908,21 @@ export async function reconnectRemote() {
 }
 export async function resumeRemote() {
   if (document.hidden) return
-  if (resumeNeeded) { resumeNeeded = false; replaceStalledReads() }
+  const wasSuspended = resumeNeeded
+  const hiddenDuration = wasSuspended && suspendedAt ? Date.now() - suspendedAt : 0
+  if (wasSuspended) { resumeNeeded = false; suspendedAt = 0 }
   if (resuming) return resuming
   if (['auth_required', 'incompatible'].includes(remoteState.connection)) return
+  // 桌面切窗口聚焦或短暂切后台回来时，若连接仍然在线就绪，不再触发重连与全量刷新风暴。
+  if (remoteState.connection === 'online' && remoteState.ready && (!wasSuspended || hiddenDuration < 15000)) {
+    if (wasSuspended || Date.now() - lastForegroundSyncAt > 20000) {
+      scheduleForegroundSync(150)
+    } else {
+      scheduleForegroundSync()
+    }
+    return
+  }
+  if (wasSuspended) replaceStalledReads()
   if (Date.now() - lastResumeAt < 4000) { scheduleRefresh(); scheduleForegroundSync(150); return }
   lastResumeAt = Date.now()
   const token = currentToken(), epoch = recoveryEpoch

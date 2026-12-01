@@ -23,6 +23,7 @@ import { currentToken, assertToken, sameToken } from '../../stores/mode'
 const props = defineProps({ threadId: String, disabled: Boolean, compact: Boolean })
 const emit = defineEmits(['changed', 'capabilities', 'pending', 'busy'])
 const token = currentToken(), settings = ref(null), loading = ref(false), saving = ref(false), error = ref(''), unresolved = ref(false)
+const instanceId = crypto.randomUUID()
 let serial = 0, disposed = false
 // 已有设置时后台刷新不锁定选择器，只有首次载入、保存中或结果待核对时才禁用。
 const blocked = computed(() => props.disabled || saving.value || unresolved.value || !settings.value)
@@ -38,26 +39,55 @@ async function load() {
 }
 async function save(modelConfigId, reasoningEffort) {
   if (blocked.value) return
-  const id = props.threadId; saving.value = true; error.value = ''; emit('busy', true)
+  const id = props.threadId
+  const previous = settings.value
+  const modelChanged = modelConfigId !== settings.value?.modelConfigId
+  // 立即乐观更新界面显示，并释放交互阻断，服务端确认后仅在切换模型时后台补齐新模型的思考档位。
+  const model = settings.value?.models?.find(item => item.id === modelConfigId)
+  if (settings.value) settings.value = { ...settings.value, modelConfigId, reasoningEffort, ...(model ? { effective: { ...settings.value.effective, name: model.name, modelId: model.modelId } } : {}) }
+  saving.value = true; error.value = ''; emit('busy', true)
   try {
     assertToken(token, 'remote')
-    await manageRemote({ operation: 'thread.save_models', id, params: {}, body: { modelConfigId, reasoningEffort } }, { token })
+    const saved = await manageRemote({ operation: 'thread.save_models', id, params: {}, body: { modelConfigId, reasoningEffort } }, { token })
     assertToken(token, 'remote')
     if (!disposed && id === props.threadId) {
-      // 先按所选值显示，随后的读取再以服务端生效结果为准。
-      const model = settings.value?.models?.find(item => item.id === modelConfigId)
-      if (settings.value) settings.value = { ...settings.value, modelConfigId, reasoningEffort, ...(model ? { effective: { ...settings.value.effective, name: model.name, modelId: model.modelId } } : {}) }
-      emit('changed'); window.dispatchEvent(new CustomEvent('ppc:thread-model-changed', { detail: { threadId: id, token } }))
+      if (saved && typeof saved === 'object' && saved.effective) {
+        settings.value = { ...settings.value, ...saved }
+      }
+      emit('capabilities', settings.value)
+      emit('changed')
+      window.dispatchEvent(new CustomEvent('ppc:thread-model-changed', { detail: { threadId: id, token, source: instanceId, settings: settings.value } }))
     }
-  } catch (failure) { if (!disposed) { error.value = failure.message; unresolved.value = !['not_sent', 'rejected', 'failed'].includes(failure.outcome); if (unresolved.value) emit('pending') } }
-  finally { if (!disposed) { saving.value = false; emit('busy', false); if (!unresolved.value) await load() } }
+  } catch (failure) {
+    if (!disposed) {
+      if (previous && id === props.threadId) settings.value = previous
+      error.value = failure.message
+      unresolved.value = !['not_sent', 'rejected', 'failed'].includes(failure.outcome)
+      if (unresolved.value) emit('pending')
+    }
+  } finally {
+    if (!disposed) {
+      saving.value = false; emit('busy', false)
+      // 仅切换模型（可能改变可用思考强度选项）或服务端未返回完整 effective 时在后台补读，不再阻塞按钮。
+      if (!unresolved.value && !error.value && (modelChanged || !settings.value?.effective)) load()
+    }
+  }
 }
 function selectModel(value) { const id = value ? Number(value) : null; if (id !== settings.value.modelConfigId) save(id, settings.value.reasoningEffort ?? null) }
 function selectEffort(value) { save(settings.value.modelConfigId ?? null, value || null) }
-function refresh(event) { if (!document.hidden && (!event?.detail || event.detail.threadId === props.threadId && sameToken(event.detail.token, token))) load() }
+function refresh(event) {
+  if (document.hidden || event?.detail?.source === instanceId) return
+  if (event?.detail && (event.detail.threadId !== props.threadId || !sameToken(event.detail.token, token))) return
+  if (event?.detail?.settings) {
+    settings.value = { ...settings.value, ...event.detail.settings }
+    emit('capabilities', settings.value)
+    return
+  }
+  load()
+}
 watch(() => props.threadId, () => { serial++; settings.value = null; unresolved.value = false; load() }, { immediate: true })
 // 每轮回复开始与结束都会切换禁用状态；只在尚未载入或上次失败时补读，避免每轮重复两次网络读取。
 watch(() => props.disabled, value => { if (!value && (!settings.value || error.value)) load() })
-onMounted(() => { window.addEventListener('focus', refresh); window.addEventListener('ppc:thread-model-changed', refresh) })
-onBeforeUnmount(() => { disposed = true; serial++; emit('busy', false); window.removeEventListener('focus', refresh); window.removeEventListener('ppc:thread-model-changed', refresh) })
+onMounted(() => { window.addEventListener('ppc:thread-model-changed', refresh) })
+onBeforeUnmount(() => { disposed = true; serial++; emit('busy', false); window.removeEventListener('ppc:thread-model-changed', refresh) })
 </script>

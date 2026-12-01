@@ -43,13 +43,18 @@ pub struct Runtime {
     seen_messages:Mutex<std::collections::HashSet<String>>,
     input_lock:tokio::sync::Mutex<()>,
     verified_connection: tokio::sync::Mutex<Option<VerifiedConnection>>,
+    /// 缓存多模态转述服务可用状态（60 秒有效），避免每次打开或切换模型重复额外请求 /configs/batch。
+    pub(super) relay_available: tokio::sync::Mutex<Option<(Token, Value, std::time::Instant)>>,
 }
 struct VerifiedConnection {
     token: Token,
     profile: profiles::Profile,
+    secret: String,
     client: reqwest::Client,
     checked_at: std::time::Instant,
 }
+/// 同一运行代次下复用已核验身份、连接池与解密凭据的窗口（5 分钟），避免聊天停顿即重建连接池并阻塞探测。
+const VERIFIED_CONNECTION_TTL: std::time::Duration = std::time::Duration::from_secs(300);
 /// 同时保持的远程订阅上限（与服务端 Gateway 连接的订阅数无关，仅为本机保护）。
 const SUBSCRIPTION_LIMIT: usize = 100;
 /// 网关入站帧的新鲜度阈值：心跳每 15 秒一次，超过 20 秒无任何入站帧视为陈旧。
@@ -78,13 +83,27 @@ impl StreamSet {
 impl VerifiedConnection {
     fn reusable(&self, token: &Token, profile: &profiles::Profile, now: std::time::Instant) -> bool {
         self.token == *token && self.profile == *profile
-            && now.saturating_duration_since(self.checked_at) < std::time::Duration::from_secs(10)
+            && now.saturating_duration_since(self.checked_at) < VERIFIED_CONNECTION_TTL
+            && !self.profile.device.as_ref().is_some_and(|device| device.expires_at <= chrono::Utc::now().timestamp_millis())
+    }
+    fn reusable_fast(&self, token: &Token, now: std::time::Instant) -> bool {
+        self.token == *token
+            && now.saturating_duration_since(self.checked_at) < VERIFIED_CONNECTION_TTL
+            && !self.profile.device.as_ref().is_some_and(|device| device.expires_at <= chrono::Utc::now().timestamp_millis())
+    }
+    fn same_transport(&self, profile: &profiles::Profile) -> bool {
+        self.profile.endpoint == profile.endpoint && self.profile.certificate == profile.certificate
     }
 }
 pub(super) struct Session {app:AppHandle,token:Token,profile:profiles::Profile,secret:String,client:reqwest::Client}
 pub(super) fn inactive()->ChatError {ChatError::new("MODE_INACTIVE","远程运行代次已失效，请刷新当前模式")}
+pub(super) fn clear_verified_cache(app:&AppHandle) {
+    let runtime=app.state::<Runtime>();
+    if let Ok(mut verified)=runtime.verified_connection.try_lock() {*verified=None;}
+    if let Ok(mut relay)=runtime.relay_available.try_lock() {*relay=None;};
+}
 pub fn stop_all(app:&AppHandle) {
-    if let Ok(mut verified)=app.state::<Runtime>().verified_connection.try_lock() {*verified=None;}
+    clear_verified_cache(app);
     preview::clear(app);
     if let Ok(mut error)=app.state::<Runtime>().blocked_error.lock() {*error=None;}
     if let Ok(mut blocked)=app.state::<Runtime>().retry_blocked.lock() {*blocked=false;}
@@ -100,7 +119,7 @@ pub(super) fn notify_error(app:&AppHandle,token:&Token,error:&ChatError) {
     if let Ok(_gate)=app.state::<Coordinator>().gate(Some(token),false) {
         background::connection_failed(app,token,&error.code);
         let runtime=app.state::<Runtime>();
-        if let Ok(mut verified)=runtime.verified_connection.try_lock() {*verified=None;}
+        clear_verified_cache(app);
         if let Ok(mut blocked)=runtime.retry_blocked.lock() {*blocked=true;}
         if let Ok(mut value)=runtime.blocked_error.lock() {*value=Some(error.clone());}
         if let Ok(mut handle)=runtime.gateway.lock() {if let Some(handle)=handle.take() {handle.stop();}}
@@ -144,6 +163,20 @@ pub fn validate_token(app:&AppHandle,token:&Token)->ChatResult<()> {
 async fn session(app:&AppHandle,token:&Token)->ChatResult<Session> {
     validate_token(app,token)?;
     let Target::Remote {profile_id}= &token.target else {return Err(inactive());};
+    let runtime = app.state::<Runtime>();
+    // 快路径：同一运行代次且核验窗口内直接复用连接池、配置与内存凭据，跳过重复读库、DPAPI 解密与身份探测。
+    {
+        let saved = runtime.verified_connection.lock().await;
+        if let Some(verified) = saved.as_ref().filter(|entry| entry.reusable_fast(token, std::time::Instant::now())) {
+            return Ok(Session {
+                app: app.clone(),
+                token: token.clone(),
+                profile: verified.profile.clone(),
+                secret: verified.secret.clone(),
+                client: verified.client.clone(),
+            });
+        }
+    }
     let profile=profiles::get(&app.state::<Coordinator>(),profile_id)?;
     if let Some(owner)=&profile.session_owner {
         let mode=app.state::<Coordinator>();
@@ -161,16 +194,19 @@ async fn session(app:&AppHandle,token:&Token)->ChatResult<Session> {
             notify_error(app,token,&error);error
         } else {error}
     })?;
-    let runtime = app.state::<Runtime>();
-    // 同一批请求共用一次身份探测与连接池，配置或运行代次改变后立即失效。
+    // 慢路径：再次检查是否已被并发请求核验；需要重新探测时保留同端点与证书的连接池以维持 HTTP Keep-Alive。
     let mut saved = runtime.verified_connection.lock().await;
-    let (client, profile, recovered) = if let Some(verified) = saved.as_ref().filter(|entry| {
+    let (client, profile, secret, recovered) = if let Some(verified) = saved.as_ref().filter(|entry| {
         entry.reusable(token, &profile, std::time::Instant::now())
     }) {
-        (verified.client.clone(), profile, false)
+        (verified.client.clone(), verified.profile.clone(), verified.secret.clone(), false)
     } else {
+        let reusable_client = saved.as_ref().filter(|entry| entry.same_transport(&profile)).map(|entry| entry.client.clone());
         *saved = None;
-        let client = transport::client_for(&profile.endpoint, profile.certificate.as_ref())?;
+        let client = match reusable_client {
+            Some(client) => client,
+            None => transport::client_for(&profile.endpoint, profile.certificate.as_ref())?,
+        };
         let verified = identity::verify(&client, &profile, &secret).await.map_err(|error| {
             notify_error(app, token, &error);
             error
@@ -179,10 +215,11 @@ async fn session(app:&AppHandle,token:&Token)->ChatResult<Session> {
         *saved = Some(VerifiedConnection {
             token: token.clone(),
             profile: profile.clone(),
+            secret: secret.clone(),
             client: client.clone(),
             checked_at: std::time::Instant::now(),
         });
-        (client, profile, verified.recovered())
+        (client, profile, secret, verified.recovered())
     };
     drop(saved);
     if recovered { background::identity_recovered(app, token).await; }

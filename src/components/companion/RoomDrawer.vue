@@ -83,10 +83,10 @@ onBeforeUnmount(() => { unregisterFeedback?.(); if (previousFocus?.isConnected) 
 .is-detail-page .room-drawer-header .drawer-page-back:hover svg { transform: none; }
 .room-drawer-enter-from.is-detail-page .room-drawer-panel { transform: translateX(18px); }
 .room-drawer-leave-to.is-detail-page .room-drawer-panel { transform: translateX(10px); }
-.room-drawer-enter-active { transition: opacity .28s; }
-.room-drawer-leave-active { transition: opacity .18s; }
-.room-drawer-enter-active .room-drawer-panel { transition: transform .28s var(--room-spring); }
-.room-drawer-leave-active .room-drawer-panel { transition: transform .18s var(--room-ease); pointer-events: none; }
+.room-drawer-enter-active { transition: opacity .16s; }
+.room-drawer-leave-active { transition: opacity .12s; }
+.room-drawer-enter-active .room-drawer-panel { transition: transform .16s var(--room-ease); }
+.room-drawer-leave-active .room-drawer-panel { transition: transform .12s var(--room-ease); pointer-events: none; }
 .room-drawer-enter-from, .room-drawer-leave-to { opacity: 0; }
 .room-drawer-enter-from .room-drawer-panel, .room-drawer-leave-to .room-drawer-panel { transform: translateY(24px) scale(.985); }
 .room-drawer-enter-active .drawer-emblem { animation: drawer-bow .36s var(--room-ease); }

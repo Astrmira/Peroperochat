@@ -97,9 +97,20 @@ function move(item, offset) {
   ;[order[index], order[target]] = [order[target], order[index]]
   return mutate({ kind: 'queue_order', threadId: props.threadId, order })
 }
-async function poll() { clearTimeout(timer); timer = null; if (polling || disposed || document.hidden || !props.visible || !online.value || unavailable.value) return; polling = true; try { await refresh() } finally { polling = false }; if (!disposed && !document.hidden && props.visible && online.value && !unavailable.value) timer = setTimeout(poll, 2500) }
+async function poll() {
+  clearTimeout(timer); timer = null
+  if (polling || disposed || document.hidden || !props.visible || !online.value || unavailable.value) return
+  polling = true
+  try { await refresh() } finally { polling = false }
+  if (!disposed && !document.hidden && props.visible && online.value && !unavailable.value) {
+    // 队列空闲时拉长轮询间隔，依赖 Gateway 推送和发信回执即时更新；运行或排队中再保持 3 秒高频补齐。
+    const active = !!snapshot.value?.active || items.value.length > 0 || !!previousRun
+    timer = setTimeout(poll, active ? 3000 : 15000)
+  }
+}
 const wake = () => { poll() }
 watch([() => props.visible, online, unavailable], () => { if (!props.visible) close(); poll() })
+watch(() => !!snapshot.value?.active || items.value.length > 0, active => { if (active && !polling) { clearTimeout(timer); timer = setTimeout(poll, 3000) } })
 watch(items, values => { if (selected.value && !values.some(item => item.id === selected.value) && !editing.value) selected.value = null })
 onMounted(() => { poll(); document.addEventListener('visibilitychange', wake); window.addEventListener('online', wake) })
 onBeforeUnmount(() => { disposed = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake); window.removeEventListener('online', wake) })

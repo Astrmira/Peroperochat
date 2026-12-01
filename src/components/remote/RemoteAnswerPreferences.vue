@@ -42,11 +42,12 @@ const emit = defineEmits(['close', 'saved', 'pending'])
 const tr = (text, parameters = []) => t(text, parameters, 'answer-preferences')
 const { token, read, write, run, guard, busy, error, unresolved } = useRemoteManagement()
 const settings = ref(null), baseline = ref(null), notice = ref(''), leaving = ref(false), leaveIntent = ref('close'), saving = ref(false)
+let loadedAt = 0
 const online = computed(() => remoteState.connection === 'online')
 const hasChanges = computed(() => !!settings.value && !!baseline.value && changedAnswerPreferences(settings.value, baseline.value).length > 0)
 const locked = computed(() => !online.value || !settings.value || busy.value || unresolved.value)
 const modes = [{ id: 'once', label: '单次填充', icon: 'edit' }, { id: 'continuous', label: '持续填充', icon: 'refresh' }]
-function install(values) { const value = parseAnswerPreferences(values); settings.value = value; baseline.value = JSON.parse(JSON.stringify(value)) }
+function install(values) { const value = parseAnswerPreferences(values); settings.value = value; baseline.value = JSON.parse(JSON.stringify(value)); loadedAt = Date.now() }
 async function readSettings() {
   const values = await read('configs.batch', { body: { keys: ANSWER_PREFERENCE_KEYS } }); guard()
   if (!values || !ANSWER_PREFERENCE_KEYS.every(key => Object.hasOwn(values, key) && (values[key] === null || typeof values[key] === 'string'))) throw new Error(tr('暂时无法读取回答偏好，请稍后重试。'))
@@ -66,16 +67,18 @@ async function persistSettings() {
   const snapshot = JSON.parse(JSON.stringify(settings.value)), items = changedAnswerPreferences(snapshot, baseline.value)
   if (!items.length) return
   if (snapshot.prefill.content.length > MAX_ASSISTANT_PREFILL_LENGTH) throw new Error(tr('预填充内容最多 8000 个字符。'))
-  const fresh = parseAnswerPreferences(await readSettings()); guard()
-  const remoteChanges = changedAnswerPreferences(fresh, baseline.value)
-  if (remoteChanges.some(change => items.some(item => item.key === change.key && item.value !== change.value))) throw new Error(tr('这项设置刚在其他设备改过，请重新读取后再保存。'))
+  // 刚读取不久的面板直接提交，避免一次开关改动触发 3 次串行 HTTP（读 -> 写 -> 再读）；停留超 60 秒再预检冲突。
+  let fresh = baseline.value
+  if (Date.now() - loadedAt > 60000) {
+    fresh = parseAnswerPreferences(await readSettings()); guard()
+    const remoteChanges = changedAnswerPreferences(fresh, baseline.value)
+    if (remoteChanges.some(change => items.some(item => item.key === change.key && item.value !== change.value))) throw new Error(tr('这项设置刚在其他设备改过，请重新读取后再保存。'))
+  }
   await write('configs.save_batch', { body: { items } }); guard()
-  // 回执成功后立即更新本页基线；后续读取失败不能诱导重复保存。
   settings.value = { wholesome: items.some(item => item.key === WHOLESOME_MODE_KEY) ? snapshot.wholesome : fresh.wholesome, prefill: items.some(item => item.key !== WHOLESOME_MODE_KEY) ? snapshot.prefill : fresh.prefill }
-  baseline.value = JSON.parse(JSON.stringify(settings.value)); notice.value = '已保存，新一轮回复生效。'
+  baseline.value = JSON.parse(JSON.stringify(settings.value)); loadedAt = Date.now(); notice.value = '已保存，新一轮回复生效。'
   emit('saved')
   window.dispatchEvent(new CustomEvent('ppc:answer-preferences-changed', { detail: { token } }))
-  try { await load() } catch { guard(); /* 保存已经成功，保留已确认的设置，等待下次读取。 */ }
 }
 function beforeClose() { if (hasChanges.value) { leaveIntent.value = 'close'; leaving.value = true; return false } return true }
 function requestReload() { if (hasChanges.value) { leaveIntent.value = 'reload'; leaving.value = true; return }; notice.value = ''; run(load) }

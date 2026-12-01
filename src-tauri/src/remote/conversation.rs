@@ -60,7 +60,7 @@ fn input_from_projection(data:&Value,message:u64)->ChatResult<(u64,Value)> {
     let ids:Vec<_>=input["attachments"].as_array().into_iter().flatten().filter_map(|file|file["id"].as_str()).collect();
     Ok((id,json!({"content":content,"attachmentIds":ids,"attachments":input["attachments"],"revision":input["revision"],"pairId":input["pairId"]})))
 }
-fn scope(preview:&Value)->Value {json!({"threadId":preview["threadId"],"agentId":preview["agentId"],"wholeThread":preview["wholeThread"],"targetMessageId":preview["targetMessageId"],"pairIds":preview["pairIds"],"pairCount":preview["pairCount"],"files":preview["files"],"forceWarning":preview["forceWarning"]})}
+fn scope(preview:&Value)->Value {json!({"threadId":preview["threadId"],"agentId":preview["agentId"],"wholeThread":preview["wholeThread"],"targetMessageId":preview["targetMessageId"],"pairIds":preview["pairIds"],"pairCount":preview["pairCount"],"files":preview["files"],"createdCount":preview["createdCount"],"editedCount":preview["editedCount"],"forceWarning":preview["forceWarning"]})}
 fn recovered_phase(phase:&str,receipt:Option<&str>)->String {
     match (phase,receipt) {
         ("rewinding",Some("completed"))=>"rewound",
@@ -79,15 +79,44 @@ fn effort_options(model:&str)->Value {
     let options:Vec<_>=[("","跟随模型"),("off","关闭思考"),("low","低"),("medium","中"),("high","高"),("xhigh","超高"),("max","最高")].into_iter()
         .filter(|(value,_)|!levels || !["off","xhigh","max"].contains(value)).map(|(value,label)|json!({"value":value,"label":label})).collect();json!(options)
 }
+fn has_rewind_file_impact(preview:&Value)->bool {
+    preview["forceWarning"]==true
+        || preview["files"].as_array().is_some_and(|files|!files.is_empty())
+        || preview["createdCount"].as_u64().unwrap_or(0)>0
+        || preview["editedCount"].as_u64().unwrap_or(0)>0
+}
+fn cached_thread(app:&AppHandle,token:&Token,thread_id:&str)->Option<Value> {
+    let key=serde_json::to_string(&Query::Thread {id:thread_id.into()}).ok()?;
+    cache::load(app,token,&key).ok().flatten()
+}
 #[tauri::command]
 pub async fn remote_model_controls(app:AppHandle,token:Token,thread_id:String)->ChatResult<Value> {
     let mode=app.state::<Coordinator>();let mut changes=mode.subscribe();
     let data=tokio::select! {biased;_ =changes.changed()=>return Err(super::inactive()),result=async {
         let session=super::session(&app,&token).await?;
-        let mut value=super::perform(&session,super::operations::Route {method:reqwest::Method::GET,path:format!("/chat/threads/{}/model-settings",super::operations::segment(&thread_id)?),params:vec![],body:None}).await?;
+        let runtime=app.state::<super::Runtime>();
+        let cached_relay={
+            let guard=runtime.relay_available.lock().await;
+            guard.as_ref()
+                .filter(|(t,_,at)|*t==token && at.elapsed()<std::time::Duration::from_secs(60))
+                .map(|(_,value,_)|value.clone())
+        };
+        let settings_route=super::operations::Route {method:reqwest::Method::GET,path:format!("/chat/threads/{}/model-settings",super::operations::segment(&thread_id)?),params:vec![],body:None};
+        let (mut value,relay_value)=if let Some(relay)=cached_relay {
+            (super::perform(&session,settings_route).await?,relay)
+        } else {
+            // 冷启动或缓存过期时并行读取模型配置与转述开关，减少一次串行 RTT。
+            let relay_route=super::operations::Route {method:reqwest::Method::POST,path:"/configs/batch".into(),params:vec![],body:Some(json!({"keys":["multimodalRelay.enabled","multimodalRelay.modelConfigId"]}))};
+            let (settings_res,relay_res)=tokio::join!(super::perform(&session,settings_route),super::perform(&session,relay_route));
+            let relay_val=relay_res.map(|v|json!(v["multimodalRelay.enabled"]=="true" && v["multimodalRelay.modelConfigId"].as_str().is_some_and(|s|!s.is_empty()))).unwrap_or(Value::Null);
+            if !relay_val.is_null() {
+                let mut guard=runtime.relay_available.lock().await;
+                *guard=Some((token.clone(),relay_val.clone(),std::time::Instant::now()));
+            }
+            (settings_res?,relay_val)
+        };
         value["effortOptions"]=effort_options(value["effective"]["modelId"].as_str().unwrap_or_default());
-        let relay=super::perform(&session,super::operations::Route {method:reqwest::Method::POST,path:"/configs/batch".into(),params:vec![],body:Some(json!({"keys":["multimodalRelay.enabled","multimodalRelay.modelConfigId"]}))}).await;
-        value["relayAvailable"]=relay.map(|v|json!(v["multimodalRelay.enabled"]=="true" && v["multimodalRelay.modelConfigId"].as_str().is_some_and(|s|!s.is_empty()))).unwrap_or(Value::Null);
+        value["relayAvailable"]=relay_value;
         Ok::<_,ChatError>(value)
     }=>result?};
     super::validate_token(&app,&token)?;Ok(json!({"modeToken":token,"data":data}))
@@ -97,19 +126,71 @@ async fn preview(app:&AppHandle,token:&Token,thread:&str,message:u64)->ChatResul
     super::perform(&session,Action::RewindPreview {id:thread.into(),message_id:Some(message),whole_thread:false}.route()?).await
 }
 #[tauri::command]
-pub async fn remote_prepare_regeneration(app:AppHandle,token:Token,request_id:String,thread_id:String,agent_id:String,message_id:u64,content:String,revision:u64)->ChatResult<Value> {
+#[allow(clippy::too_many_arguments)]
+pub async fn remote_prepare_regeneration(
+    app:AppHandle,token:Token,request_id:String,thread_id:String,agent_id:String,message_id:u64,content:String,revision:u64,
+    skip_edit:Option<bool>,thread_kind:Option<String>,auto_commit:Option<bool>,
+)->ChatResult<Value> {
     let state=app.state::<Workflows>();let _lock=state.0.lock().await;super::validate_token(&app,&token)?;
     let count:i64=connection(&app,&token)?.query_row("SELECT COUNT(*) FROM regeneration_plans WHERE json_extract(value,'$.phase') NOT IN ('completed','discarded')",[],|r|r.get(0))?;
     if count>=20 {return Err(ChatError::new("REQUEST_UNRESOLVED","有较多未完成的重新生成记录，请先恢复输入或核对后处理"));}
-    if message_id==0 || revision==0 || content.trim().is_empty() || content.len()>128*1024 {return Err(ChatError::new("INVALID_INPUT","消息修订或内容无效"));}
+    let skip_edit=skip_edit==Some(true);
+    if message_id==0 || revision==0 || (!skip_edit && (content.trim().is_empty() || content.len()>128*1024)) {return Err(ChatError::new("INVALID_INPUT","消息修订或内容无效"));}
     let session=super::session(&app,&token).await?;
-    let thread=super::perform(&session,Query::Thread {id:thread_id.clone()}.route()?).await?;
-    let actual_agent=thread["thread"]["agentId"].as_str().ok_or_else(super::inactive)?;
-    if thread["thread"]["channel"]!="desktop" {return Err(ChatError::new("INVALID_INPUT","此重新生成流程仅用于普通会话，群聊请使用房间操作"));}
-    if !agent_id.is_empty() && actual_agent!=agent_id {return Err(ChatError::new("REMOTE_CONFLICT","角色与目标会话不一致"));}
-    let agent_id=actual_agent.to_string();
+    // 优先使用本地已缓存的会话元信息，避免每次重 Roll / 编辑前多跑一次串行 GET /chat/threads/:id。
+    let cached=cached_thread(&app,&token,&thread_id).filter(|data| {
+        data["thread"]["channel"]=="desktop"
+            && data["thread"]["agentId"].as_str().is_some_and(|id|!id.is_empty() && (agent_id.is_empty() || id==agent_id))
+            && (thread_kind.is_none() || data["thread"]["threadKind"].as_str()==thread_kind.as_deref())
+    });
+    let (actual_agent,resolved_kind)=if let Some(data)=cached {
+        (data["thread"]["agentId"].as_str().unwrap_or_default().to_owned(),data["thread"]["threadKind"].as_str().unwrap_or("").to_owned())
+    } else if skip_edit && !agent_id.is_empty() && thread_kind.as_deref()==Some("main") {
+        // 主会话原地重 Roll 直接交给 /regenerate 校验，1 次 HTTP 完成。
+        (agent_id.clone(),"main".to_owned())
+    } else {
+        let thread=super::perform(&session,Query::Thread {id:thread_id.clone()}.route()?).await?;
+        let actual_agent=thread["thread"]["agentId"].as_str().ok_or_else(super::inactive)?;
+        if thread["thread"]["channel"]!="desktop" {return Err(ChatError::new("INVALID_INPUT","此重新生成流程仅用于普通会话，群聊请使用房间操作"));}
+        if !agent_id.is_empty() && actual_agent!=agent_id {return Err(ChatError::new("REMOTE_CONFLICT","角色与目标会话不一致"));}
+        (actual_agent.to_owned(),thread["thread"]["threadKind"].as_str().unwrap_or("").to_owned())
+    };
+    let agent_id=actual_agent;
+    if skip_edit && resolved_kind=="main" {
+        let mut plan=Plan {
+            regeneration_source:Some(RegenerationSource {message_id,revision}),
+            id:uuid::Uuid::new_v4().to_string(),
+            token:token.clone(),
+            thread_id,
+            agent_id,
+            message_id,
+            input:json!({"content":content,"attachments":[]}),
+            preview:Value::Null,
+            phase:"saved".into(),
+            rewind_request_id:None,
+            send_request_id:None,
+        };
+        save(&app,&plan)?;
+        return regenerate_saved_message(&app,&token,&mut plan).await;
+    }
+    if skip_edit {
+        // 侧会话原地重 Roll：跳过无意义的 PATCH 编辑，并行读取本轮输入与回滚预览。
+        let cursor=message_id.checked_add(1).ok_or_else(||ChatError::new("REMOTE_PROTOCOL","消息身份超出范围"))?;
+        let proj_route=Query::Conversation {id:thread_id.clone(),before_cursor:Some(cursor.to_string()),page_size:6}.route()?;
+        let preview_route=Action::RewindPreview {id:thread_id.clone(),message_id:Some(message_id),whole_thread:false}.route()?;
+        let (snapshot_res,preview_res)=tokio::join!(super::perform(&session,proj_route),super::perform(&session,preview_route));
+        let (input_message_id,input)=input_from_projection(&snapshot_res?,message_id)?;
+        let preview_value=preview_res?;
+        let mut plan=Plan {regeneration_source:None,id:uuid::Uuid::new_v4().to_string(),token:token.clone(),thread_id,agent_id,message_id:input_message_id,input,preview:preview_value.clone(),phase:"ready".into(),rewind_request_id:None,send_request_id:None};
+        save(&app,&plan)?;
+        // 无工作区文件变更且调用方允许一键重 Roll 时直接执行回滚与重新入队，免去额外确认抽屉。
+        if auto_commit==Some(true) && !has_rewind_file_impact(&preview_value) && preview_value["pairCount"].as_u64().unwrap_or(2)<=1 {
+            return commit_plan(&app,&token,&mut plan,true).await;
+        }
+        return Ok(json!({"modeToken":token,"data":{"planId":plan.id,"state":"review","preview":plan.preview}}));
+    }
     let result=super::remote_action(app.clone(),token.clone(),request_id,Action::EditMessage {thread_id:thread_id.clone(),id:message_id.to_string(),content,expected_revision:Some(revision)}).await?;
-    if thread["thread"]["threadKind"] == "main" {
+    if resolved_kind == "main" {
         let message = result["data"]["messages"].as_array().and_then(|messages| {
             messages.iter().find(|item| {
                 item["messageId"].as_str().and_then(|id| id.parse::<u64>().ok())
@@ -140,18 +221,29 @@ pub async fn remote_prepare_regeneration(app:AppHandle,token:Token,request_id:St
     let mut plan=Plan {regeneration_source:None,id:uuid::Uuid::new_v4().to_string(),token:token.clone(),thread_id,agent_id,message_id,input,preview:Value::Null,phase:"saved".into(),rewind_request_id:None,send_request_id:None};
     save(&app,&plan)?;
     match preview(&app,&token,&plan.thread_id,plan.message_id).await {
-        Ok(value)=> {plan.preview=value;plan.phase="ready".into();save(&app,&plan)?;},
+        Ok(value)=> {
+            plan.preview=value.clone();plan.phase="ready".into();save(&app,&plan)?;
+            if auto_commit==Some(true) && !has_rewind_file_impact(&value) && value["pairCount"].as_u64().unwrap_or(2)<=1 {
+                return commit_plan(&app,&token,&mut plan,true).await;
+            }
+        },
         Err(_)=>return Ok(json!({"modeToken":token,"data":{"planId":plan.id,"state":"saved","message":"正文已保存，回滚预览读取失败；可取消或刷新后重试。"}})),
     }
     Ok(json!({"modeToken":token,"data":{"planId":plan.id,"state":"review","preview":plan.preview}}))
 }
 #[tauri::command]
-pub async fn remote_confirm_rewind(app:AppHandle,token:Token,request_id:String,thread_id:String,message_id:Option<u64>,whole_thread:bool,expected:Value)->ChatResult<Value> {
+pub async fn remote_confirm_rewind(app:AppHandle,token:Token,request_id:String,thread_id:String,message_id:Option<u64>,whole_thread:bool,expected:Value,quick:Option<bool>)->ChatResult<Value> {
     if expected.to_string().len()>1024*1024 {return Err(ChatError::new("INVALID_INPUT","回滚清单过大，请缩小范围"));}
     let session=super::session(&app,&token).await?;
     let fresh=super::perform(&session,Action::RewindPreview {id:thread_id.clone(),message_id,whole_thread}.route()?).await?;
     super::validate_token(&app,&token)?;
-    if scope(&fresh)!=scope(&expected) {return Ok(json!({"modeToken":token,"data":{"state":"review","preview":fresh}}));}
+    if quick==Some(true) && expected.is_null() {
+        if whole_thread || has_rewind_file_impact(&fresh) || fresh["pairCount"].as_u64().unwrap_or(2)>1 {
+            return Ok(json!({"modeToken":token,"data":{"state":"review","preview":fresh}}));
+        }
+    } else if scope(&fresh)!=scope(&expected) {
+        return Ok(json!({"modeToken":token,"data":{"state":"review","preview":fresh}}));
+    }
     super::remote_action(app.clone(),token.clone(),request_id,Action::Rewind {id:thread_id,message_id,whole_thread,preserve_input_attachments:false}).await?;
     Ok(json!({"modeToken":token,"data":{"state":"completed"}}))
 }
@@ -159,29 +251,36 @@ pub async fn remote_confirm_rewind(app:AppHandle,token:Token,request_id:String,t
 pub async fn remote_commit_regeneration(app:AppHandle,token:Token,id:String)->ChatResult<Value> {
     let state=app.state::<Workflows>();let _lock=state.0.lock().await;let mut plan=load(&app,&token,&id)?;
     if plan.regeneration_source.is_some() {return regenerate_saved_message(&app,&token,&mut plan).await;}
+    commit_plan(&app,&token,&mut plan,false).await
+}
+async fn commit_plan(app:&AppHandle,token:&Token,plan:&mut Plan,just_verified:bool)->ChatResult<Value> {
+    let id=plan.id.clone();
     if !["ready","saved","rewound"].contains(&plan.phase.as_str()) {return Err(ChatError::new("REQUEST_UNRESOLVED","重新生成已执行或结果待核对，不会重复提交"));}
     if plan.phase!="rewound" {
-        let fresh=preview(&app,&token,&plan.thread_id,plan.message_id).await?;
-        if plan.phase=="saved" || scope(&fresh)!=scope(&plan.preview) {plan.preview=fresh;plan.phase="ready".into();save(&app,&plan)?;return Ok(json!({"modeToken":token,"data":{"state":"review","preview":plan.preview,"planId":id}}));}
-        // 再次读取本轮输入，避免确认期间其他客户端修订后仍发送旧内容。
-        let session=super::session(&app,&token).await?;
-        let cursor=plan.message_id.checked_add(1).ok_or_else(||ChatError::new("REMOTE_PROTOCOL","消息身份超出范围"))?;
-        let snapshot=super::perform(&session,Query::Conversation {id:plan.thread_id.clone(),before_cursor:Some(cursor.to_string()),page_size:1}.route()?).await?;
-        let (_,input)=input_from_projection(&snapshot,plan.message_id)?;
-        if input!=plan.input {return Err(ChatError::new("REMOTE_CONFLICT","本轮输入已由其他客户端修改，请关闭后重新编辑并确认").with_outcome("not_sent"));}
-        let rewind_id=uuid::Uuid::new_v4().to_string();plan.rewind_request_id=Some(rewind_id.clone());plan.phase="rewinding".into();save(&app,&plan)?;
+        if !just_verified {
+            let session=super::session(app,token).await?;
+            let cursor=plan.message_id.checked_add(1).ok_or_else(||ChatError::new("REMOTE_PROTOCOL","消息身份超出范围"))?;
+            let conv_route=Query::Conversation {id:plan.thread_id.clone(),before_cursor:Some(cursor.to_string()),page_size:1}.route()?;
+            let preview_route=Action::RewindPreview {id:plan.thread_id.clone(),message_id:Some(plan.message_id),whole_thread:false}.route()?;
+            let (fresh_res,snap_res)=tokio::join!(super::perform(&session,preview_route),super::perform(&session,conv_route));
+            let fresh=fresh_res?;
+            if plan.phase=="saved" || scope(&fresh)!=scope(&plan.preview) {plan.preview=fresh;plan.phase="ready".into();save(app,plan)?;return Ok(json!({"modeToken":token,"data":{"state":"review","preview":plan.preview,"planId":id}}));}
+            let (_,input)=input_from_projection(&snap_res?,plan.message_id)?;
+            if input!=plan.input {return Err(ChatError::new("REMOTE_CONFLICT","本轮输入已由其他客户端修改，请关闭后重新编辑并确认").with_outcome("not_sent"));}
+        }
+        let rewind_id=uuid::Uuid::new_v4().to_string();plan.rewind_request_id=Some(rewind_id.clone());plan.phase="rewinding".into();save(app,plan)?;
         let result=super::remote_action(app.clone(),token.clone(),rewind_id,Action::Rewind {id:plan.thread_id.clone(),message_id:Some(plan.message_id),whole_thread:false,preserve_input_attachments:true}).await;
         if let Err(error)=result {
-            plan.phase=if matches!(error.outcome.as_deref(),Some("not_sent"|"rejected"|"failed")) {"ready"} else {"unknown"}.into();let _=save(&app,&plan);return Err(error);
+            plan.phase=if matches!(error.outcome.as_deref(),Some("not_sent"|"rejected"|"failed")) {"ready"} else {"unknown"}.into();let _=save(app,plan);return Err(error);
         }
-        plan.phase="rewound".into();save(&app,&plan)?;
+        plan.phase="rewound".into();save(app,plan)?;
     }
-    let send_id=uuid::Uuid::new_v4().to_string();plan.send_request_id=Some(send_id.clone());plan.phase="submitting".into();save(&app,&plan)?;
+    let send_id=uuid::Uuid::new_v4().to_string();plan.send_request_id=Some(send_id.clone());plan.phase="submitting".into();save(app,plan)?;
     let request=super::ChatRequest {expected_generation:None,request_id:send_id,thread_id:plan.thread_id.clone(),agent_id:plan.agent_id.clone(),content:plan.input["content"].as_str().unwrap_or_default().into(),attachment_ids:serde_json::from_value(plan.input["attachmentIds"].clone()).map_err(|_|super::inactive())?,image_mode:Some("auto".into()),workspace_context:None,generation_type:Some("regenerate".into())};
     match super::remote_chat(app.clone(),token.clone(),request).await {
-        Ok(_)=> {plan.phase="completed".into();save(&app,&plan)?;Ok(json!({"modeToken":token,"data":{"state":"accepted","threadId":plan.thread_id}}))},
+        Ok(_)=> {plan.phase="completed".into();save(app,plan)?;Ok(json!({"modeToken":token,"data":{"state":"accepted","threadId":plan.thread_id}}))},
         Err(error)=> {
-            plan.phase=if matches!(error.outcome.as_deref(),Some("not_sent"|"rejected"|"failed")) {"rewound"} else {"unknown"}.into();let _=save(&app,&plan);
+            plan.phase=if matches!(error.outcome.as_deref(),Some("not_sent"|"rejected"|"failed")) {"rewound"} else {"unknown"}.into();let _=save(app,plan);
             if plan.phase=="rewound" {Ok(json!({"modeToken":token,"data":{"state":"rewound","planId":id,"message":"回滚已完成，但重新生成未入队。可重试提交或恢复输入；不会再次回滚。"}}))} else {Err(error)}
         },
     }
@@ -317,6 +416,15 @@ mod tests {
         let before=json!({"threadId":"a","wholeThread":false,"targetMessageId":1,"pairIds":["p"],"pairCount":1,"files":[{"path":"a.txt","action":"restore_edited"}]});
         let mut changed=before.clone();changed["files"][0]["action"]=json!("preserve_changed");assert_ne!(scope(&before),scope(&changed));
         changed=before.clone();changed["targetMessageId"]=json!(2);assert_ne!(scope(&before),scope(&changed));
+        changed=before.clone();changed["createdCount"]=json!(1);assert_ne!(scope(&before),scope(&changed));
+        changed=before.clone();changed["editedCount"]=json!(1);assert_ne!(scope(&before),scope(&changed));
         changed=before.clone();changed["generatedAt"]=json!("later");assert_eq!(scope(&before),scope(&changed));
+    }
+    #[test]
+    fn rewind_file_impact_detects_workspace_changes_and_warnings() {
+        assert!(!has_rewind_file_impact(&json!({"pairCount":1,"createdCount":0,"editedCount":0,"files":[],"forceWarning":false})));
+        assert!(has_rewind_file_impact(&json!({"pairCount":1,"files":[{"path":"a.txt","action":"restore_edited"}]})));
+        assert!(has_rewind_file_impact(&json!({"pairCount":1,"createdCount":1,"files":[]})));
+        assert!(has_rewind_file_impact(&json!({"pairCount":1,"files":[],"forceWarning":true})));
     }
 }

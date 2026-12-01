@@ -2,7 +2,7 @@
   <RoomDrawer :title="t('会话设置')" variant="page" :subtitle="t('仅作用于当前会话')" :busy="busy || modelBusy || skillsPanel?.busy" :before-close="beforeClose" @close="emit('close')">
     <RemoteFeedback :message="error" /><RemoteFeedback :message="notice" tone="success" /><RemoteAction v-if="unresolved" icon="alert" tone="danger" @click="$emit('pending')">{{ t('操作结果待核对') }}</RemoteAction>
     <RemoteModelControls :thread-id="threadId" :disabled="busy" @changed="$emit('updated')" @busy="modelBusy = $event" @pending="$emit('pending')" />
-    <nav class="remote-subnav" :aria-label="t('会话设置分类')"><button v-for="item in panels" :key="item.id" :class="{ selected: panel === item.id }" :disabled="busy || skillsPanel?.busy" @click="panel = item.id"><RemoteIcon :name="item.icon" />{{ t(item.label) }}</button></nav>
+    <nav class="remote-subnav" :aria-label="t('会话设置分类')"><button v-for="item in panels" :key="item.id" :class="{ selected: panel === item.id }" :disabled="busy || skillsPanel?.busy" @click="selectPanel(item.id)"><RemoteIcon :name="item.icon" />{{ t(item.label) }}</button></nav>
     <form v-if="panel === 'tools' && settings" ref="toolForm" class="thread-tool-manager" @submit.prevent="saveTools">
       <label class="remote-search"><RemoteIcon name="search" /><input v-model="toolSearch" type="search" maxlength="200" :placeholder="tr('查找工具')" :aria-label="tr('查找工具')" @keydown.enter.prevent /></label>
       <p class="thread-tool-summary">{{ tr('共 {0} 个工具', [settings.tools?.length || 0]) }}<span>{{ tr('系统 · 启用 · 停用') }}</span></p>
@@ -22,7 +22,7 @@
       </section>
       <p v-if="!toolSections.length" class="room-empty">{{ tr('没有匹配的工具') }}</p>
     </form>
-    <RemoteThreadSkills v-show="panel === 'skills'" ref="skillsPanel" :thread-id="threadId" @updated="$emit('updated')" @pending="$emit('pending')" />
+    <RemoteThreadSkills v-if="skillsVisited" v-show="panel === 'skills'" ref="skillsPanel" :thread-id="threadId" @updated="$emit('updated')" @pending="$emit('pending')" />
     <section v-if="panel === 'execution' && settings"><form @submit.prevent="saveExecution"><h2>{{ t('工具执行方式') }}</h2><div class="remote-execution-options"><label v-for="choice in executionChoices" :key="choice.value" :class="{ selected: execution.mode === choice.value }"><input v-model="execution.mode" type="radio" :value="choice.value" name="execution-mode" :disabled="busy || unresolved" /><strong>{{ t(choice.label) }}</strong><small>{{ t(executionHelp[choice.value]) }}</small></label></div><RemoteAction icon="shield" tone="primary" type="submit" :disabled="busy || unresolved || execution.mode === savedExecution">{{ t('保存执行方式') }}</RemoteAction></form><h2>{{ t('当前执行') }}</h2><div class="remote-purpose-actions"><RemoteAction icon="stop" :disabled="busy || unresolved" @click="confirmation = 'pause'">{{ t('暂停') }}</RemoteAction><RemoteAction icon="send" :disabled="busy || unresolved" @click="confirmation = 'resume'">{{ t('继续') }}</RemoteAction></div><form @submit.prevent="inject"><label class="remote-field">{{ t('追加执行指令') }}<textarea v-model="instruction" rows="3" maxlength="16000" /></label><RemoteAction icon="send" type="submit" :disabled="busy || unresolved || !instruction.trim()">{{ t('追加指令') }}</RemoteAction></form></section>
     <section v-if="panel === 'context'"><h2>{{ t('上下文与记录') }}</h2><div class="remote-purpose-actions"><RemoteAction icon="brain" :disabled="busy" @click="inspect('thread.flow')">{{ t('查看心流') }}</RemoteAction><RemoteAction icon="tasks" :disabled="busy" @click="inspect('thread.tokens')">Token 预算</RemoteAction><RemoteAction icon="download" :disabled="busy" @click="exportHistory">{{ t('导出完整会话') }}</RemoteAction><RemoteAction v-if="exporting" icon="close" @click="cancelExport = true">{{ t('取消导出') }}</RemoteAction></div><details class="remote-secondary-operations"><summary><RemoteIcon name="shield" />{{ t('会话维护') }}</summary><p class="remote-help">{{ t('清空心流会影响此会话角色后续使用的上下文状态。') }}</p><RemoteAction icon="trash" tone="danger" :disabled="busy || unresolved" @click="confirmation = 'flow'">{{ t('清空会话心流') }}</RemoteAction></details></section>
     <RoomDrawer v-if="confirmation" :title="t('确认会话操作')" :busy="busy" @close="confirmation = null"><RemoteFeedback :message="error" /><p>{{ confirmation === 'execution' ? t(executionHelp[execution.mode]) : confirmation === 'flow' ? t('清空此会话角色的心流状态？') : confirmation === 'pause' ? t('暂停此会话的当前执行？') : t('继续此会话的执行？') }}</p><RemoteAction icon="check" :tone="confirmation === 'flow' ? 'danger' : 'primary'" :disabled="busy || unresolved" @click="confirm">{{ confirmation === 'flow' ? t('确认清空') : t('确认修改') }}</RemoteAction></RoomDrawer>
@@ -52,8 +52,9 @@ const props = defineProps({ threadId: { type: String, required: true }, agentId:
 const emit = defineEmits(['close', 'updated', 'pending'])
 const { token, read, write, run, guard, busy, error, unresolved, fail } = useRemoteManagement()
 const settings = ref(null), execution = ref({ mode: 'manual' }), disabledTools = ref([]), instruction = ref(''), result = ref(undefined), confirmation = ref(null), notice = ref('')
-const skillsPanel = ref(null)
+const skillsPanel = ref(null), skillsVisited = ref(false)
 const panel = ref('tools'), toolSearch = ref(''), savedTools = ref('[]'), savedExecution = ref('manual'), leaving = ref(false), resultOperation = ref('')
+function selectPanel(id) { panel.value = id; if (id === 'skills') skillsVisited.value = true }
 const panels = [{ id: 'tools', label: '工具', icon: 'tools' }, { id: 'skills', label: 'Skills', icon: 'document' }, { id: 'execution', label: '执行', icon: 'shield' }, { id: 'context', label: '上下文', icon: 'memory' }]
 const toolForm = ref(null)
 const toolSections = computed(() => groupToolList(settings.value?.tools || [], disabledTools.value, toolSearch.value))
@@ -72,7 +73,16 @@ async function toggleTool(name, enabled) {
   await nextTick()
   if (focused) toolForm.value?.querySelector(`[data-tool-name="${CSS.escape(name)}"] input`)?.focus({ preventScroll: true })
 }
-async function saveExecution() { confirmation.value = 'execution' }
+async function saveExecution() {
+  // 仅升级为高风险“完整权限”时弹二次确认；常规模式直接保存，减少一层抽屉点击。
+  if (execution.value.mode === 'full') { confirmation.value = 'execution'; return }
+  await run(async () => {
+    await action({ kind: 'execution_mode', id: props.threadId, mode: execution.value.mode })
+    savedExecution.value = execution.value.mode
+    notice.value = '会话设置已更新'
+    emit('updated')
+  })
+}
 async function saveTools() { if (!online.value || unresolved.value || !toolsDirty.value) return; await run(async () => { const snapshot = [...disabledTools.value]; await action({ kind: 'thread_tools', id: props.threadId, disabledTools: snapshot }); savedTools.value = JSON.stringify([...snapshot].sort()); notice.value = tr('工具设置已保存'); emit('updated') }) }
 function beforeClose() { if (skillsPanel.value?.busy) return false; if (skillsPanel.value?.hasChanges || toolsDirty.value || execution.value.mode !== savedExecution.value || instruction.value.trim()) { leaving.value = true; return false } return true }
 async function inspect(operation) { await run(async () => { resultOperation.value = operation; result.value = await read(operation, { id: props.threadId, ...(operation === 'thread.flow' ? { params: { agentId: props.agentId } } : { body: { agentId: props.agentId } }) }) }) }

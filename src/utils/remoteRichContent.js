@@ -80,22 +80,24 @@ function stableParts(source, start = 0, local = false) {
 }
 export { stableParts as richParts }
 
+// 复用单一 Markdown 解析器实例，避免流式输出每一帧都重新构造语法表。
+const richRenderer = {
+  html: ({ text }) => /^<\/?(?:span|mark|small|kbd|sub|sup|u|s|b|i|strong|em)(?:\s[^>]*)?>$|^<br\s*\/?>$/i.test(text.trim()) ? text : `<code>${escapeRich(text)}</code>`,
+  image: ({ href, text }) => `<a href="#" class="remote-resource-chip" data-resource-source="${escapeRich(href)}">${escapeRich(text || '查看图片')}</a>`,
+  codespan: ({ text }) => /\.html?$/i.test(text) && isResourceReference(text) ? `<a href="#" class="remote-resource-chip" data-resource-source="${escapeRich(text)}"><code>${escapeRich(text)}</code></a>` : `<code>${escapeRich(text)}</code>`,
+  link(token) {
+    const label = this.parser.parseInline(token.tokens)
+    if (isResourceReference(token.href)) return `<a href="#" class="remote-resource-chip" data-resource-source="${escapeRich(token.href)}">${label}</a>`
+    try { const url = new URL(token.href); if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error(); return `<a href="${escapeRich(url.href)}" rel="noopener noreferrer">${label}</a>` } catch { return label }
+  },
+}
+const richParser = new Marked({ gfm: true, async: false, breaks: true, renderer: richRenderer, extensions: expressionExtensions, tokenizer: { del: () => undefined } })
+
 // 富文本仅产生净化后的正文；媒体与文件通过受控 Vue 组件加载。
 export function renderRemoteMarkdown(source) {
-  const renderer = {
-    html: ({ text }) => /^<\/?(?:span|mark|small|kbd|sub|sup|u|s|b|i|strong|em)(?:\s[^>]*)?>$|^<br\s*\/?>$/i.test(text.trim()) ? text : `<code>${escapeRich(text)}</code>`,
-    image: ({ href, text }) => `<a href="#" class="remote-resource-chip" data-resource-source="${escapeRich(href)}">${escapeRich(text || '查看图片')}</a>`,
-    codespan: ({ text }) => /\.html?$/i.test(text) && isResourceReference(text) ? `<a href="#" class="remote-resource-chip" data-resource-source="${escapeRich(text)}"><code>${escapeRich(text)}</code></a>` : `<code>${escapeRich(text)}</code>`,
-    link(token) {
-      const label = this.parser.parseInline(token.tokens)
-      if (isResourceReference(token.href)) return `<a href="#" class="remote-resource-chip" data-resource-source="${escapeRich(token.href)}">${label}</a>`
-      try { const url = new URL(token.href); if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error(); return `<a href="${escapeRich(url.href)}" rel="noopener noreferrer">${label}</a>` } catch { return label }
-    },
-  }
-  const parser = new Marked({ gfm: true, async: false, breaks: true, renderer, extensions: expressionExtensions, tokenizer: { del: () => undefined } })
   let fence = ''
   const normalized = source.split('\n').map(line => { const match = line.match(/^[ \t]*(`{3,}|~{3,})/); if (match) { if (!fence) fence = match[1]; else if (match[1][0] === fence[0] && match[1].length >= fence.length) fence = ''; return line }; return fence ? line : line.replace(/^[ \t]{4,}(?=#{1,6}(?:[ \t]+|$))/, '') }).join('\n')
-  const clean = DOMPurify.sanitize(parser.parse(normalized, { async: false }), { ADD_ATTR: ['data-resource-source'], FORBID_TAGS: ['img', 'audio', 'video', 'iframe', 'object', 'embed', 'style', 'script', 'form', 'button'], FORBID_ATTR: ['style'] })
+  const clean = DOMPurify.sanitize(richParser.parse(normalized, { async: false }), { ADD_ATTR: ['data-resource-source'], FORBID_TAGS: ['img', 'audio', 'video', 'iframe', 'object', 'embed', 'style', 'script', 'form', 'button'], FORBID_ATTR: ['style'] })
   const fragment = document.createElement('template'); fragment.innerHTML = clean
   for (const input of fragment.content.querySelectorAll('input')) {
     input.disabled = true; input.tabIndex = -1

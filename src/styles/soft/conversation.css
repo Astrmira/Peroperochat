@@ -74,30 +74,41 @@
   border: 1px solid var(--ui-contour);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  transition: border-color 180ms var(--ui-ease), box-shadow 200ms var(--ui-ease);
+}
+.remote-workspace[data-ui='soft'] .chat-composer:focus-within {
+  border-color: color-mix(in srgb, var(--ui-accent) 48%, var(--ui-contour));
+  box-shadow: var(--ui-shadow), 0 0 0 3px color-mix(in srgb, var(--ui-accent) 10%, transparent);
 }
 .remote-workspace[data-ui='soft'] .chat-composer::before { content: ''; position: absolute; width: 27px; height: 6px; top: -3px; left: 22px; border-radius: 3px; background: var(--ui-secondary); transform: rotate(-5deg); pointer-events: none; }
-.remote-workspace[data-ui='soft'] .chat-composer-config { border-bottom: 1px solid var(--ui-line); gap: 9px; }
-.remote-workspace[data-ui='soft'] .chat-model-controls { min-width: 0; gap: 12px; }
+.remote-workspace[data-ui='soft'] .chat-composer-config { border-bottom: 1px solid var(--ui-line); gap: 9px; padding-block: 2px; }
+.remote-workspace[data-ui='soft'] .chat-model-controls { min-width: 0; gap: 6px; }
 .remote-workspace[data-ui='soft'] .chat-model-choice { flex: 1 1 0; max-width: none; }
 .remote-workspace[data-ui='soft'] .chat-effort-choice { max-width: 58%; }
-/* 快捷配置是文字入口，不在输入卡片里面再叠加两块选择框。 */
+/* 快捷配置保持轻巧文字感，悬停或展开时给柔和胶囊反馈。 */
 .remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact) {
-  min-height: 38px;
+  min-height: 34px;
   max-width: 100%;
-  padding: 4px 0;
+  padding: 4px 7px;
+  margin-inline: -4px;
   gap: 5px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   background: transparent;
   box-shadow: none;
   font-size: var(--ui-caption);
 }
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact):is(:hover, [aria-expanded='true']) { border: 0; background: transparent; box-shadow: none; }
+.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact):not(:disabled):hover,
+.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact)[aria-expanded='true'] {
+  border: 0;
+  background: var(--ui-soft);
+  box-shadow: none;
+}
 .remote-workspace[data-ui='soft'] .chat-model-choice .remote-select-chip { color: var(--ui-accent); }
 .remote-workspace[data-ui='soft'] .chat-effort-choice .reasoning-picker.is-compact { color: var(--effort-color); }
 .remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact) > span { flex: 0 1 auto; }
 .remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact) > svg:last-child { opacity: .65; }
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact)[aria-expanded='true'] > span { text-decoration: underline; text-decoration-color: var(--ui-contour); text-underline-offset: 4px; }
+.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact)[aria-expanded='true'] > span { text-decoration: none; }
 .remote-workspace[data-ui='soft'] .chat-context-meter { min-height: 40px; color: var(--success); font-size: max(10px, calc(var(--ui-text) - 4px)); padding-inline: 2px; }
 .remote-workspace[data-ui='soft'] .chat-input-line { min-height: 63px; gap: 8px; padding-block: 9px; }
 .remote-workspace[data-ui='soft'] .chat-input-line > .room-icon-button { min-width: 40px; width: 40px; min-height: 42px; padding-inline: 0; border: 0; background: transparent; box-shadow: none; color: var(--ui-accent); }

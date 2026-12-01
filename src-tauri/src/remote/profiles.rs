@@ -144,6 +144,7 @@ pub async fn remote_save_profile(app:AppHandle,input:ProfileInput,mode_token:Tok
             }
         }
         if let Some(old)=&previous {let _=super::vault::delete(&app,old.credential_key());}
+        super::clear_verified_cache(&app);
         if active {
             // 授权已经保存成功，后台适配失败不能伪装成配对失败而诱导重复兑换。
             if let Err(error)=super::background::reauthorized(&app) {eprintln!("后台接收授权状态等待恢复：{}",error.message);}

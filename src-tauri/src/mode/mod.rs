@@ -43,6 +43,8 @@ pub struct Coordinator {
     path:Arc<PathBuf>, pub switch_lock:Arc<tokio::sync::Mutex<()>>,
     changes:tokio::sync::watch::Sender<u64>,
     owner:Arc<String>,
+    /// 复用只读连接读取 WAL 中的最新控制快照，避免每次校验反复开关 SQLite 文件句柄。
+    read_conn:Arc<std::sync::Mutex<Option<Connection>>>,
 }
 
 /// 连接持有 BEGIN IMMEDIATE，跨进程串行化校验与短副作用；释放时回滚只读事务。
@@ -91,7 +93,7 @@ impl Coordinator {
             active_target:None,activation_epoch:1,phase:"activating".into(),switch_id:Some(uuid::Uuid::new_v4().to_string()),last_error:None};
         conn.execute("INSERT OR IGNORE INTO runtime_control(id,value) VALUES(1,?1)",[serde_json::to_string(&initial).unwrap()])?;
         let (changes,_)=tokio::sync::watch::channel(0);
-        let result=Self {path:Arc::new(path),switch_lock:Arc::new(tokio::sync::Mutex::new(())),changes,owner:Arc::new(owner)};
+        let result=Self {path:Arc::new(path),switch_lock:Arc::new(tokio::sync::Mutex::new(())),changes,owner:Arc::new(owner),read_conn:Arc::new(std::sync::Mutex::new(None))};
         // 每次进程启动先撤销旧代次；未完成切换按已选择目标恢复，后台入口保持关闭。
         result.update_with(true,|state| {
             state.runtime_owner_id=(*result.owner).clone();
@@ -102,17 +104,30 @@ impl Coordinator {
         Ok(result)
     }
     pub fn path(&self)->&Path {&self.path}
+    fn read_snapshot(&self)->ChatResult<Snapshot> {
+        if let Ok(mut guard)=self.read_conn.lock() {
+            if guard.is_none() {*guard=Some(open_existing(self.path())?);}
+            if let Some(conn)=guard.as_ref() {
+                match read(conn) {
+                    Ok(state)=>return Ok(state),
+                    Err(error) if error.code=="MODE_CORRUPT"=>return Err(error),
+                    Err(_)=> {*guard=None;},
+                }
+            }
+        }
+        read(&open_existing(self.path())?)
+    }
     pub fn snapshot(&self)->ChatResult<Snapshot> {
-        let state=read(&open_existing(self.path())?)?;if &state.runtime_owner_id!=self.owner.as_ref() {return Err(closed());}Ok(state)
+        let state=self.read_snapshot()?;if &state.runtime_owner_id!=self.owner.as_ref() {return Err(closed());}Ok(state)
     }
     pub fn token(&self)->ChatResult<Token> {self.snapshot()?.token()}
     pub fn gate(&self,expected:Option<&Token>,standalone:bool)->ChatResult<Gate> {
         let gate=lock_existing(self.path(),expected,standalone)?;if &gate.snapshot.runtime_owner_id!=self.owner.as_ref() {return Err(closed());}Ok(gate)
     }
-    /// 只读校验运行令牌：不取写锁，只读取 WAL 中已提交的快照。
+    /// 只读校验运行令牌：不取写锁，复用只读连接读取 WAL 中已提交的快照。
     /// 仅用于随后不会在控制库内写入的路径；凡需要持久写入，仍必须使用 gate。
     pub fn verify(&self,expected:&Token)->ChatResult<()> {
-        let state=read(&open_existing(self.path())?)?;
+        let state=self.read_snapshot()?;
         if &state.runtime_owner_id!=self.owner.as_ref() {return Err(closed());}
         if &state.token()?!=expected {return Err(closed());}
         Ok(())

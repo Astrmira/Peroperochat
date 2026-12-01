@@ -356,6 +356,9 @@ async fn manage(app:&AppHandle,token:&Token,request:&Request,request_id:&str)->C
         cache::settle(app,token,request_id,receipt)?;
     }
     let data=result?;super::validate_token(app,token)?;
+    if matches!(request.operation.as_str(),"configs.save"|"configs.save_batch"|"configs.import"|"configs.delete") {
+        if let Ok(mut relay)=app.state::<super::Runtime>().relay_available.try_lock() {*relay=None;}
+    }
     if request.operation=="owner_avatar.reset" {keep_avatar_snapshot(app,token,None,&data,None);}
     Ok(json!({"modeToken":token,"requestId":request_id,"data":data}))
 }

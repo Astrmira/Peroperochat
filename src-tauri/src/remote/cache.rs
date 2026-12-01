@@ -28,8 +28,8 @@ fn migrated_path(path:&Path)->bool {
 pub(super) fn migrated(app:&AppHandle,token:&Token)->ChatResult<bool> {
     Ok(migrated_path(&partition_file(&data_root(app)?,token)?))
 }
-/// 只读路径的令牌守卫：分区已迁移时仅做只读校验；首次迁移仍持有控制门，与模式清理互斥。
-fn read_guard(app:&AppHandle,token:&Token)->ChatResult<Option<crate::mode::Gate>> {
+/// 已迁移分区的只读操作只校验令牌，首次迁移和持久写入需要与模式切换互斥。
+pub(super) fn read_guard(app:&AppHandle,token:&Token)->ChatResult<Option<crate::mode::Gate>> {
     let mode=app.state::<Coordinator>();
     if migrated(app,token)? {mode.verify(token)?;Ok(None)} else {Ok(Some(mode.gate(Some(token),false)?))}
 }
@@ -39,8 +39,13 @@ pub(super) fn connection_at(root:&std::path::Path,token:&Token)->ChatResult<Conn
     std::fs::create_dir_all(dir).map_err(|_|ChatError::new("STORAGE_ERROR","无法创建远程缓存目录"))?;
     let known=migrated_path(&path);
     let mut conn=Connection::open(&path)?;conn.busy_timeout(std::time::Duration::from_secs(5))?;
-    // 已迁移的分区只打开连接，不再每次开启 IMMEDIATE 迁移事务。
-    if known {return Ok(conn);}
+    // 已迁移的分区已处于 WAL 模式，仅设置 NORMAL 同步级别，避免反复开启迁移写事务与同步刷盘阻塞。
+    if known {
+        let _=conn.execute_batch("PRAGMA synchronous=NORMAL;");
+        return Ok(conn);
+    }
+    // 开启 WAL 与 NORMAL 同步模式，支持多连接并发读写并大幅降低每次事务的磁盘 fsync 延迟。
+    let _=conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
     // 界面与原生接收进程共享分区，迁移检查与变更必须在同一写事务中串行执行。
     let tx=conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     tx.execute_batch("CREATE TABLE IF NOT EXISTS projections(key TEXT PRIMARY KEY,value TEXT NOT NULL,touched INTEGER NOT NULL);
@@ -265,7 +270,7 @@ pub fn prepare(app:&AppHandle,token:&Token,id:&str,payload:&Value)->ChatResult<(
     let tx=conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     record(&tx,id,payload)?;
     tx.execute("UPDATE requests SET owner=?2 WHERE id=?1",params![id,serde_json::to_string(token).map_err(|_|super::inactive())?])?;
-    invalidate(&tx)?;tx.commit()?;Ok(())
+    invalidate_for(&tx,payload)?;tx.commit()?;Ok(())
 }
 fn record(conn:&Connection,id:&str,payload:&Value)->ChatResult<()> {
     let mut context=payload.clone();
@@ -298,6 +303,110 @@ fn invalidate(conn:&Connection)->ChatResult<()> {
     // 写操作只撤销在途读票据。离线副本不作为操作依据，也不因一次发送丢掉其他会话。
     conn.execute_batch("DELETE FROM projection_reads;")?;Ok(())
 }
+/// 按写操作影响的域精准撤销在途读票据，避免单次设置/发信误杀不相关的会话、头像或队列读取导致反复重试。
+fn invalidate_for(conn:&Connection,payload:&Value)->ChatResult<()> {
+    let delete_matching=|predicate:&dyn Fn(&str,Option<&Value>)->bool|->ChatResult<()> {
+        let keys=conn.prepare("SELECT key FROM projection_reads")?.query_map([],|row|row.get::<_,String>(0))?.collect::<Result<Vec<_>,_>>()?;
+        for key in keys {
+            let parsed=scoped_query(&key);
+            if predicate(&key,parsed.as_ref()) {
+                conn.execute("DELETE FROM projection_reads WHERE key=?1",[key])?;
+            }
+        }
+        Ok(())
+    };
+    let matches_thread=|key:&str,query:Option<&Value>,thread_id:&str,include_list:bool|->bool {
+        if key==format!("conversation-head:{thread_id}") {return true;}
+        let Some(query)=query else {return false;};
+        let kind=query["kind"].as_str().unwrap_or("");
+        if kind=="active_executions" {return true;}
+        if include_list && kind=="threads" {return true;}
+        query["id"].as_str()==Some(thread_id) || query["threadId"].as_str()==Some(thread_id)
+    };
+    match payload["kind"].as_str() {
+        Some("chat"|"regenerate")=> {
+            if let Some(thread_id)=payload["input"]["threadId"].as_str() {
+                return delete_matching(&|key,query|matches_thread(key,query,thread_id,false));
+            }
+            invalidate(conn)
+        },
+        Some("action")=> {
+            let input=&payload["input"];
+            match input["kind"].as_str() {
+                Some("stop_chat"|"queue_item"|"queue_control"|"queue_order"|"interaction_mode"|"execution_mode"|"thread_tools"|"edit_message"|"rewind")=> {
+                    if let Some(thread_id)=input["threadId"].as_str().or_else(||input["id"].as_str()) {
+                        return delete_matching(&|key,query|matches_thread(key,query,thread_id,false));
+                    }
+                    invalidate(conn)
+                },
+                Some("create_thread"|"reset_thread"|"fork_thread"|"rename_thread"|"delete_thread")=> {
+                    let thread_id=input["id"].as_str().unwrap_or("");
+                    delete_matching(&|key,query|matches_thread(key,query,thread_id,true))
+                },
+                Some("task_control"|"dispatch_task")=> {
+                    delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"tasks"|"task_counts"|"task"|"task_projection"|"task_deliveries")))
+                },
+                Some("room_message")=> {
+                    delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"rooms"|"room"|"room_members")))
+                },
+                _=>invalidate(conn),
+            }
+        },
+        Some("surface_input")=> {
+            delete_matching(&|key,query| {
+                key.starts_with("conversation-head:") || query.and_then(|q|q["kind"].as_str()).is_some_and(|k| {
+                    matches!(k,"approvals"|"questions"|"tasks"|"task_counts"|"task"|"task_projection"|"conversation"|"queue"|"queue_live"|"active_executions")
+                })
+            })
+        },
+        Some("management"|"management_upload")=> {
+            let op=payload["operation"].as_str().unwrap_or("");
+            if op.starts_with("reset.") {return invalidate(conn);}
+            if op=="thread.save_models" || op=="thread.save_skills" {
+                if let Some(thread_id)=payload["id"].as_str() {
+                    return delete_matching(&|_,query|query.is_some_and(|q|q["id"].as_str()==Some(thread_id) && matches!(q["kind"].as_str(),Some("thread"|"thread_tools"))));
+                }
+                return Ok(());
+            }
+            if op.starts_with("thread.") {
+                let thread_id=payload["id"].as_str().unwrap_or("");
+                return delete_matching(&|key,query|matches_thread(key,query,thread_id,false));
+            }
+            if op.starts_with("agents.") || op=="avatar" {
+                return delete_matching(&|key,query| {
+                    key.contains("agent_avatar") || query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"agents"|"agent"|"agent_state"|"agent_texts"|"tools"))
+                });
+            }
+            if op.starts_with("owner_avatar") {
+                return delete_matching(&|key,query|key.contains("owner_avatar") || query.and_then(|q|q["kind"].as_str())==Some("owner_avatar"));
+            }
+            if op.starts_with("memories.") {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"memories"|"memory_source")));
+            }
+            if op.starts_with("documents.") || op=="knowledge" {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"documents"|"document")));
+            }
+            if op.starts_with("tasks.") {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"tasks"|"task_counts"|"task"|"task_projection"|"task_deliveries")));
+            }
+            if op.starts_with("rooms.") || op.starts_with("facilities.") || op.starts_with("butler.") {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"rooms"|"room"|"room_members")));
+            }
+            if op.starts_with("scheduler.") {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str())==Some("reminders"));
+            }
+            if op.starts_with("workspace.") {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"workspace_tree"|"workspace_file")));
+            }
+            if op.starts_with("mcp.") || op.starts_with("packages.") || op.starts_with("skills.") {
+                return delete_matching(&|_,query|query.and_then(|q|q["kind"].as_str()).is_some_and(|k|matches!(k,"tools"|"thread_tools")));
+            }
+            // configs/models/providers/prompts/voice/terminals/tarot 等管理配置不进入本地投影缓存，无需清空会话或资源读票据。
+            Ok(())
+        },
+        _=>invalidate(conn),
+    }
+}
 pub fn settle(app:&AppHandle,token:&Token,id:&str,result:ChatResult<Value>)->ChatResult<Value> {
     settle_when(app,token,id,result,None)
 }
@@ -321,13 +430,18 @@ fn settle_when(app:&AppHandle,token:&Token,id:&str,result:ChatResult<Value>,expe
         let mut saved=raw.and_then(|raw|serde_json::from_str::<Value>(&raw).ok()).unwrap_or_else(||serde_json::json!({}));
         saved["receipt"]=receipt;
         tx.execute("UPDATE requests SET state=?2,result=?3 WHERE id=?1",params![id,state,saved.to_string()])?;
-        if let Ok(data)=&result {
-            let raw:Option<String>=tx.query_row("SELECT context FROM requests WHERE id=?1",[id],|row|row.get(0))?;
-            if let Some(context)=raw.and_then(|raw|serde_json::from_str::<Value>(&raw).ok()) {confirmed_action(&tx,&context,data)?;}
+        let context_raw:Option<String>=tx.query_row("SELECT context FROM requests WHERE id=?1",[id],|row|row.get(0))?;
+        let context=context_raw.and_then(|raw|serde_json::from_str::<Value>(&raw).ok());
+        if let (Ok(data),Some(ctx))=(&result,context.as_ref()) {
+            confirmed_action(&tx,ctx,data)?;
         }
         // 已终结操作只保留最近的详细回执；墓碑身份和指纹长期保留，未决上下文不清理。
         tx.execute("UPDATE requests SET context=NULL,result=NULL,owner=NULL WHERE state NOT IN ('sending','unknown') AND id NOT IN (SELECT id FROM requests WHERE state NOT IN ('sending','unknown') ORDER BY created DESC LIMIT 64)",[])?;
-        invalidate(&tx)?;tx.commit()?;Ok(())
+        match context.as_ref() {
+            Some(ctx)=>invalidate_for(&tx,ctx)?,
+            None=>invalidate(&tx)?,
+        }
+        tx.commit()?;Ok(())
     })();
     stored.map_err(|error|error.with_outcome("unknown"))?;result
 }
@@ -594,5 +708,25 @@ mod tests {
         let large=r#"{"kind":"conversation","id":"a","beforeCursor":null,"pageSize":60}"#;
         assert_eq!(load_projection(&conn,large).unwrap().unwrap()["text"],"a的首屏");
         assert!(load_projection(&conn,r#"{"kind":"conversation","id":"c","beforeCursor":null,"pageSize":24}"#).unwrap().is_none());
+    }
+    #[test]
+    fn scoped_invalidation_only_retires_affected_read_tickets_and_enables_wal() {
+        let (_,_,mut conn)=offline_store();
+        let mode:String=conn.query_row("PRAGMA journal_mode",[],|row|row.get(0)).unwrap();
+        assert_eq!(mode.to_ascii_lowercase(),"wal");
+        let thread_a=r#"{"kind":"conversation","id":"a","beforeCursor":null,"pageSize":24}"#;
+        let thread_b=r#"{"kind":"conversation","id":"b","beforeCursor":null,"pageSize":24}"#;
+        let agents=r#"{"kind":"agents"}"#;
+        ticket(&conn,thread_a,1);ticket(&conn,thread_b,2);ticket(&conn,agents,3);
+        // 写入会话 a 的聊天消息时，只作废会话 a 的读票据，不误杀会话 b 和角色列表的在途读取。
+        invalidate_for(&conn,&json!({"kind":"chat","transport":"queue","input":{"threadId":"a","agentId":"pero"}})).unwrap();
+        assert!(!save_projection(&mut conn,thread_a,1,&json!({"messages":[]})).unwrap());
+        assert!(save_projection(&mut conn,thread_b,2,&json!({"messages":[]})).unwrap());
+        assert!(save_projection(&mut conn,agents,3,&json!([{"id":"pero"}])).unwrap());
+        // 保存模型或回答偏好不会作废正在途中的会话读取。
+        ticket(&conn,thread_a,4);
+        invalidate_for(&conn,&json!({"kind":"management","operation":"thread.save_models","id":"a"})).unwrap();
+        invalidate_for(&conn,&json!({"kind":"management","operation":"configs.save_batch","id":null})).unwrap();
+        assert!(save_projection(&mut conn,thread_a,4,&json!({"messages":[]})).unwrap());
     }
 }

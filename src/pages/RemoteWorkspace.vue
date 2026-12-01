@@ -33,11 +33,11 @@
           <p v-else-if="!rows.length" class="room-empty">{{ t('对话从这一句开始。') }}</p>
           <template v-for="(row, index) in rows" :key="row.key || row.surface.surfaceId">
             <div v-if="row.timestamp && (!index || dayKey(row.timestamp) !== dayKey(rows[index - 1].timestamp))" class="chat-date-divider"><span>{{ dayLabel(row.timestamp) }}</span></div>
-            <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-panel': !row.surface.messageId && row.surface.state !== 'open' }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''">
-              <div v-if="row.role !== 'user'" class="chat-speaker"><RemoteAvatar :id="row.surface.principalId || agent?.id" :label="agent?.name" /><span>{{ agent?.name || t('角色') }}</span><RoomIcon v-if="theme.decoration !== 'none'" name="bow" /><time v-if="row.timestamp">{{ messageTime(row.timestamp) }}</time><button v-if="row.message && row.surface.state !== 'open'" type="button" :aria-label="t('消息操作')" :disabled="!online || busy" @click="messageAction = row.message; drawer = 'message'"><RoomIcon name="more" /></button></div>
+            <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-outgoing': !!row.outgoing, 'is-panel': !row.surface.messageId && row.surface.state !== 'open' }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''">
+              <div v-if="row.role !== 'user'" class="chat-speaker"><RemoteAvatar :id="row.surface.principalId || agent?.id" :label="agent?.name" /><span>{{ agent?.name || t('角色') }}</span><RoomIcon v-if="theme.decoration !== 'none'" name="bow" /><time v-if="row.timestamp">{{ messageTime(row.timestamp) }}</time><button v-if="row.message && row.surface.state !== 'open'" type="button" :title="t('消息操作')" :aria-label="t('消息操作')" :disabled="!online" @click="openMessageAction(row.message)"><RoomIcon name="more" /></button></div>
               <RemoteSurface :surface="row.surface" :started-at="waitingStart" :disabled="!online" @resource="openResource" @updated="refreshConversation" @resize="contentResized" />
-              <footer v-if="row.role === 'user'" class="chat-user-meta"><RemoteUserAvatar v-if="row.owner" class="chat-owner-avatar" /><span>{{ row.owner ? t('你') : row.message?.senderName || row.message?.name || t('用户') }}</span><time v-if="row.timestamp">{{ messageTime(row.timestamp) }}</time><span v-if="row.outgoing" role="status">{{ t(({ sending: '发送中…', accepted: '已送达', unknown: '发送状态同步中' })[row.outgoing.state] || '发送失败') }}</span><button v-if="row.message && !row.outgoing" type="button" :aria-label="t('编辑或回滚这条消息')" :disabled="!online || busy" @click="messageAction = row.message; drawer = 'message'"><RoomIcon name="more" /></button></footer>
-              <footer v-else-if="row.message && row.surface.state !== 'open'" class="chat-reply-actions"><RemoteSpeechButton v-if="row.message.spokenReply?.trim()" :id="`reply:${row.surface.surfaceId}`" :text="row.message.spokenReply" :agent-id="row.surface.principalId || agent?.id" :disabled="!online" @pending="showManagementPending" /><button type="button" :aria-label="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制回复')" @click="copyReply(row)"><RoomIcon :name="copiedMessage === row.surface.surfaceId ? 'check' : 'copy'" /></button></footer>
+              <footer v-if="row.role === 'user'" class="chat-user-meta"><RemoteUserAvatar v-if="row.owner" class="chat-owner-avatar" /><span>{{ row.owner ? t('你') : row.message?.senderName || row.message?.name || t('用户') }}</span><time v-if="row.timestamp">{{ messageTime(row.timestamp) }}</time><span v-if="row.outgoing" role="status">{{ t(({ sending: '发送中…', accepted: '已送达', unknown: '发送状态同步中' })[row.outgoing.state] || '发送失败') }}</span><template v-if="row.message && !row.outgoing"><button type="button" :class="{ 'is-copied': copiedMessage === row.surface.surfaceId }" :title="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制正文')" :aria-label="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制正文')" @click="copyReply(row)"><RoomIcon :name="copiedMessage === row.surface.surfaceId ? 'check' : 'copy'" /></button><button type="button" :title="t('编辑消息')" :aria-label="t('编辑消息')" :disabled="!online || busy || quickActionBusy" @click="openMessageAction(row.message, 'edit')"><RoomIcon name="edit" /></button><button type="button" class="is-danger-action" :title="t('撤回此轮')" :aria-label="t('撤回此轮')" :disabled="!online || busy || quickActionBusy" @click="quickRewind(row.message)"><RoomIcon name="trash" /></button><button type="button" :title="t('更多消息操作')" :aria-label="t('编辑或回滚这条消息')" :disabled="!online" @click="openMessageAction(row.message)"><RoomIcon name="more" /></button></template></footer>
+              <footer v-else-if="row.message && row.surface.state !== 'open'" class="chat-reply-actions"><RemoteSpeechButton v-if="row.message.spokenReply?.trim()" :id="`reply:${row.surface.surfaceId}`" :text="row.message.spokenReply" :agent-id="row.surface.principalId || agent?.id" :disabled="!online" @pending="showManagementPending" /><button type="button" :class="{ 'is-copied': copiedMessage === row.surface.surfaceId }" :title="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制回复')" :aria-label="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制回复')" @click="copyReply(row)"><RoomIcon :name="copiedMessage === row.surface.surfaceId ? 'check' : 'copy'" /></button><button type="button" class="is-regenerate-action" :title="t('重新生成')" :aria-label="t('重新生成')" :disabled="!online || busy || quickActionBusy" @click="quickRegenerate(row.message)"><RoomIcon name="refresh" /></button><button type="button" :title="t('编辑消息')" :aria-label="t('编辑消息')" :disabled="!online || busy || quickActionBusy" @click="openMessageAction(row.message, 'edit')"><RoomIcon name="edit" /></button><button type="button" class="is-danger-action" :title="t('撤回此轮')" :aria-label="t('撤回此轮')" :disabled="!online || busy || quickActionBusy" @click="quickRewind(row.message)"><RoomIcon name="trash" /></button></footer>
             </article>
           </template>
 
@@ -45,12 +45,12 @@
           <div v-if="pendingForThread.length" class="remote-pending-summary"><RoomIcon name="help" /><span>{{ t('有 {0} 条消息正在同步发送状态', [pendingForThread.length]) }}</span><button @click="pending = pendingForThread[0]; drawer = 'pending'">{{ t('查看') }}</button></div>
         </template>
       </div>
-      <button v-if="selection && (!atEnd || historyWindow)" class="remote-jump-latest" @click="latest"><RoomIcon name="down" />{{ busy && !historyWindow ? t('回复还在继续 · 回到底部') : t('回到最新') }}</button>
+      <Transition name="soft-float"><button v-if="selection && (!atEnd || historyWindow)" class="remote-jump-latest" @click="latest"><RoomIcon name="down" />{{ busy && !historyWindow ? t('回复还在继续 · 回到底部') : t('回到最新') }}</button></Transition>
       </div>
       <div v-if="selection" ref="composerDock" class="chat-composer-dock">
       <RemoteQueue v-if="queueReady" ref="queuePanel" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :visible="tab === 'chat'" @updated="refreshConversation" @pending="showManagementPending" />
       <form class="chat-composer" @submit.prevent="send">
-        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || controlsBusy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @changed="refreshConversation" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
+        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
         <div v-if="workspaceContext" class="remote-draft-attachments"><span><RoomIcon name="files" />{{ t('工作台') }} · {{ workspaceContextLabel }}<button type="button" :aria-label="t('移除工作台引用')" @click="workspaceContext = null; draftChanged()"><RoomIcon name="close" /></button></span></div>
         <div v-if="attachments.length" class="remote-draft-attachments"><span v-for="(file, index) in attachments" :key="file.id"><RoomIcon name="document" />{{ file.name }}<button type="button" :aria-label="t('移除附件 {0}', [file.name])" @click="attachments.splice(index, 1); draftChanged()"><RoomIcon name="close" /></button></span></div>
         <div class="chat-input-line"><button type="button" class="room-icon-button" :disabled="!online || !verified || uploading || attachments.length >= 5" :aria-label="t('选择图片或文件')" @click="fileInput?.click()"><RoomIcon name="plus" /></button><textarea ref="composer" v-model="draft" :disabled="!sessionReady" rows="1" maxlength="131072" :placeholder="t('和 {0} 接着聊…', [agent?.name || t('伙伴')])" @input="draftChanged" @keydown="composeKey" /><button v-if="busy" type="button" class="chat-send" :aria-label="t('停止远程回复')" :disabled="stopping || !online || sending?.phase === 'preparing'" @click="stop"><RoomIcon name="stop" /></button><button type="submit" class="chat-send" :disabled="!canSend" :aria-label="busy ? t('加入消息队列') : t('发送消息')"><RoomIcon name="send" /></button></div>
@@ -128,8 +128,8 @@
     <RoomDrawer v-if="drawer === 'reset'" :title="t('重置本机会话记录？')" :tone="tone" @close="drawer = null"><p>{{ t('将清除此会话在手机上的草稿、附件草稿和阅读位置，远程消息仍由 infOS 保存。') }}</p><RemoteFeedback :message="error" /><button class="room-danger-button" :disabled="busy || uploading" @click="resetSession">{{ t('确认重置') }}</button></RoomDrawer>
     <RoomDrawer v-if="drawer === 'image-mode'" :title="t('图片识别方式')" :subtitle="t('用于接下来发送的图片')" :tone="tone" @close="drawer = null"><RemoteSelect v-model="imageMode" :label="t('图片识别方式')" :options="imageModeOptions" /></RoomDrawer>
     <RemoteConnections v-if="drawer === 'connections'" :prepare-switch="prepareModeSwitch" @close="drawer = null" />
-    <RemoteThreadSettings v-if="drawer === 'thread-settings' && selection" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" @close="drawer = null" @updated="refreshConversation" @pending="showManagementPending" />
-    <RemoteMessageActions v-if="(drawer === 'message' || drawer === 'rewind') && selection" :key="`${selection.threadId}:${messageAction?.messageId || 'all'}`" :thread-id="selection.threadId" :agent-id="selection.agentId" :blocked="busy || !online" :message="drawer === 'rewind' ? null : messageAction" :can-fork="selectedThread.canFork === true" @forked="openForkedThread" @close="drawer = null" @updated="conversationUpdated" @pending="showManagementPending" />
+    <RemoteThreadSettings v-if="drawer === 'thread-settings' && selection" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" @close="drawer = null" @pending="showManagementPending" />
+    <RemoteMessageActions v-if="(drawer === 'message' || drawer === 'rewind') && selection" :key="`${selection.threadId}:${messageAction?.messageId || 'all'}:${messageActionView}:${messageActionPlanId || ''}`" :thread-id="selection.threadId" :agent-id="selection.agentId" :blocked="busy || !online" :message="drawer === 'rewind' ? null : messageAction" :can-fork="selectedThread.canFork === true" :thread-kind="selectedThread.threadKind || ''" :initial-view="messageActionView" :initial-preview="messageActionPreview" :initial-plan-id="messageActionPlanId" @forked="openForkedThread" @close="closeMessageAction" @updated="conversationUpdated" @pending="showManagementPending" />
     <RemoteVoiceInput v-if="drawer === 'voice-input' && selection" :key="selection.threadId" :blocked="!online || !verified" @close="drawer = null" @transcript="applyTranscript" @pending="showManagementPending" @configure="drawer = null; openManagement('voice')" />
     <RemoteDetail @detail="detail = $event" ref="detailPanel" v-if="detail" :key="JSON.stringify(detail.query)" :detail="detail" @close="detail = null" @resource="openResource" @thread="fromReference" @pending="showManagementPending" />
     <RemoteResource v-if="resource" :key="JSON.stringify(resource)" :resource="resourceInput" :name="resource.name" @close="resource = null" @resource="openResource" />
@@ -181,7 +181,7 @@ import { remoteClient, remoteConnections } from '../services/remote'
 import { readPresentation, writePresentation } from '../services/remotePresentation'
 import { remoteUserSubmissionId } from '../services/remoteSurface'
 import { uploadRemoteFile } from '../services/remoteMedia'
-import { remoteConversationPageSize, remoteState, remoteViews, remoteExecutions, remoteOutgoingMessages, remoteThreadGenerations, stageRemoteChat, remotePendingRequests, remoteNotifications, remoteUnavailableThreads, focusRemoteThread, suspendRemote, retryRemoteThreadReads, retireRemoteThread, readRemote, sendRemoteChat, performRemote, initializeRemote, reconnectRemote, resumeRemote, reconcileRemotePendingRequests, dismissRemoteRequest, refreshRemoteNotifications, refreshRemotePendingRequests } from '../stores/remote'
+import { remoteConversationPageSize, remoteState, remoteViews, remoteExecutions, remoteOutgoingMessages, remoteThreadGenerations, applyRemoteQueueSnapshot, stageRemoteChat, remotePendingRequests, remoteNotifications, remoteUnavailableThreads, focusRemoteThread, suspendRemote, retryRemoteThreadReads, retireRemoteThread, readRemote, sendRemoteChat, performRemote, initializeRemote, reconnectRemote, resumeRemote, reconcileRemotePendingRequests, dismissRemoteRequest, refreshRemoteNotifications, refreshRemotePendingRequests } from '../stores/remote'
 import { remoteItems } from '../utils/remoteMarkdown'
 import { managementOperationLabel } from '../services/remoteManagement'
 import '../styles/remote.css'
@@ -198,6 +198,7 @@ const conversationHub = ref(null), taskHub = ref(null), detailPanel = ref(null)
 const librarySource = ref('files')
 const managementCategory = ref(null)
 const managementSection = ref(null), messageAction = ref(null), manager = ref(null)
+const messageActionView = ref('menu'), messageActionPreview = ref(null), messageActionPlanId = ref(null), quickActionBusy = ref(false)
 const imageMode = ref('auto')
 const inputCapabilities = ref(null), composerTools = ref(null), controlsBusy = ref(false)
 const workspaceContext = ref(null)
@@ -273,8 +274,8 @@ const waitingStart = computed(() => queueSnapshot.value?.items?.find(item => ite
   ?? serverExecution.value?.startedAt
   ?? [...remoteExecutions.values()].find(item => item.threadId === selection.value?.threadId && item.state === 'observing' && item.startedAt)?.startedAt)
 const busy = computed(() => !!selection.value && (!!serverExecution.value || queueSnapshot.value?.active || queueSnapshot.value?.items?.some(item => item.state === 'running') || sending.value?.threadId === selection.value.threadId || [...remoteExecutions.values()].some(item => item.threadId === selection.value.threadId && item.state === 'observing')))
-// 会话核验通过即可发送；消息投影仍在读取时由队列回执与临时气泡衔接，不再等待整页载入。
-const canSend = computed(() => online.value && verified.value && !remoteUnavailableThreads.has(selection.value?.threadId) && agent.value?.isEnabled !== false && !controlsBusy.value && !sending.value && !changingInteraction.value && !uploading.value && !!draft.value.trim())
+// 会话核验通过即可发送；模型切换等后台设置不锁死输入框，消息投影仍在读取时由队列回执与临时气泡衔接。
+const canSend = computed(() => online.value && verified.value && !remoteUnavailableThreads.has(selection.value?.threadId) && agent.value?.isEnabled !== false && !sending.value && !changingInteraction.value && !uploading.value && !!draft.value.trim())
 const visibleAgents = computed(() => { const keyword = agentSearch.value.trim().toLowerCase(); return remoteState.agents.filter(item => !keyword || `${item.name} ${item.id}`.toLowerCase().includes(keyword)) })
 const threads = computed(() => remoteItems(threadQuery.value && remoteViews.get(JSON.stringify(threadQuery.value))?.data))
 const hasThreadKinds = computed(() => threads.value.some(item => ['main', 'side'].includes(item.threadKind)))
@@ -367,8 +368,9 @@ async function setInteraction(mode) {
   if (!selection.value || changingInteraction.value || busy.value || !online.value || !verified.value) return
   const request = version, id = selection.value.threadId
   changingInteraction.value = true; error.value = ''
-  try { await performRemote({ kind: 'interaction_mode', id, mode }); guard(request); await readRemote({ kind: 'thread', id }, { allowCached: false }); guard(request) }
-  catch (failure) { if (!disposed && request === version) { error.value = failure.message; verified.value = false; verifySelected() } }
+  // performRemote 已在内存局部更新 interactionMode，无需再额外串行阻塞一次 GET /threads/:id。
+  try { await performRemote({ kind: 'interaction_mode', id, mode }); guard(request) }
+  catch (failure) { if (!disposed && request === version) error.value = failure.message }
   finally { if (!disposed) changingInteraction.value = false }
 }
 function resetTaskDraft() { taskTitle.value = ''; taskInstruction.value = ''; taskSuccessCriteria.value = ''; taskCompletion.value = 'notify'; taskPriority.value = 5; taskDeadline.value = ''; taskRecovery.value = 'confirm' }
@@ -565,19 +567,21 @@ async function selectConversation(item) {
       }
       if (remoteState.initializing) { await initializeRemote(); guard(request) }
       if (remoteState.activeAgentId !== item.agentId) remoteClient.connect(item.agentId, token).catch(failure => { if (!disposed && request === version) error.value = failure.message })
-      // 先确认会话仍有效，再启动消息和队列读取，避免一个旧会话同时产生三路 404。
-      const metadata = await readRemote({ kind: 'thread', id: item.threadId }, { allowCached: false, retryUnavailable: true })
+      // 并行拉取会话元信息与消息首屏，把切换会话的冷启动串行 2 RTT 压缩为 1 RTT。
+      const threadPromise = readRemote({ kind: 'thread', id: item.threadId }, { allowCached: false, retryUnavailable: true })
+      const projectionPromise = readRemote(currentQuery, { retryUnavailable: true })
+      const metadata = await threadPromise
       guard(request)
       const thread = metadata?.thread
       if (!thread || thread.agentId !== item.agentId) throw new Error('此会话的角色信息已改变，请重新选择会话')
       verified.value = true; queueReady.value = true; selection.value.title = thread.title || t('新的对话')
       rememberHome(request)
-      const projection = await readRemote(currentQuery, { retryUnavailable: true }); guard(request)
+      if (online.value) remoteClient.subscribe({ kind: 'thread', id: item.threadId }, token).catch(failure => { if (!disposed && request === version) error.value = failure.message })
+      const projection = await projectionPromise; guard(request)
       if (pages.value[0]) pages.value[0].snapshot = projection
       await restoreScroll({ ...reading }); guard(request)
       readRemote({ kind: 'agent_state', id: item.agentId, threadId: item.threadId }).catch(() => {})
       readRemote({ kind: 'agent', id: item.agentId }).catch(() => {})
-      if (online.value) remoteClient.subscribe({ kind: 'thread', id: item.threadId }, token).catch(failure => { if (!disposed && request === version) error.value = failure.message })
     } catch (failure) { if (!disposed && request === version) error.value = failure.message }
     finally {
       if (!disposed && request === version) {
@@ -629,7 +633,7 @@ async function resetMainConversation() {
   try {
     await performRemote({ kind: 'reset_thread', id: item.threadId }); guard(request)
     drawer.value = null
-    if (selection.value?.threadId === item.threadId) await latest()
+    if (selection.value?.threadId === item.threadId) await latest({ clear: true })
     await loadThreads()
   } catch (failure) { if (!disposed && request === version) error.value = failure.message }
   finally { if (!disposed) mutating.value = false }
@@ -649,11 +653,15 @@ async function older() {
   try { const data = await readRemote(next); guard(request); if (!pages.value.some(page => JSON.stringify(page.query) === JSON.stringify(next))) pages.value.unshift({ query: next, snapshot: data }); if (pages.value.length > 4) { pages.value.pop(); historyWindow.value = true }; await restoreScroll(readingRequest === readingVersion ? saved : { ...reading }) }
   catch (failure) { if (!disposed && request === version) error.value = failure.message } finally { if (!disposed && request === version) loadingHistory.value = false }
 }
-async function latest() {
+async function latest(options) {
   if (!selection.value) return
+  const clear = options?.clear === true
   const request = version
   historyWindow.value = false; reading = { ...reading, atEnd: true, anchor: null, offset: 0, cursor: null }; atEnd.value = true
-  const next = query(); pages.value = [{ query: next, snapshot: null }]
+  const next = query()
+  const existing = clear ? null : (pages.value.find(page => JSON.stringify(page.query) === JSON.stringify(next))?.snapshot ?? remoteViews.get(JSON.stringify(next))?.data ?? null)
+  // 非清空场景保留当前画面直到新投影到达，消除回滚/回到最新时的白屏闪烁。
+  pages.value = [{ query: next, snapshot: existing }]
   await refreshConversation()
   if (!disposed && request === version) await restoreScroll(reading)
 }
@@ -726,8 +734,85 @@ async function useWorkbenchContext(input) {
     draftChanged(); await persistCurrent(); guard(request); await changeTab('chat')
   } catch (failure) { if (!disposed) error.value = failure.message }
 }
+function openMessageAction(message, view = 'menu', { preview = null, planId = null } = {}) {
+  messageAction.value = message
+  messageActionView.value = view
+  messageActionPreview.value = preview
+  messageActionPlanId.value = planId
+  drawer.value = 'message'
+}
+function closeMessageAction() {
+  drawer.value = null
+  messageActionView.value = 'menu'
+  messageActionPreview.value = null
+  messageActionPlanId.value = null
+}
+async function quickRegenerate(message) {
+  if (!selection.value || !message || !online.value || busy.value || quickActionBusy.value) return
+  const id = Number(message.messageId)
+  if (!Number.isSafeInteger(id) || id <= 0) { error.value = '消息身份无效，请刷新后再操作'; return }
+  const request = version, item = { ...selection.value }
+  quickActionBusy.value = true; error.value = ''
+  try {
+    const result = await remoteClient.prepareRegeneration({
+      threadId: item.threadId,
+      agentId: item.agentId,
+      messageId: id,
+      content: message.content || '',
+      revision: message.revision,
+      skipEdit: true,
+      threadKind: selectedThread.value.threadKind || null,
+      autoCommit: true,
+    }, token)
+    guard(request)
+    if (result.data.state === 'accepted') {
+      if (result.data.queue) applyRemoteQueueSnapshot(item.threadId, result.data.queue)
+      window.dispatchEvent(new CustomEvent('ppc:conversation-changed', { detail: { token, threadId: item.threadId } }))
+      await conversationUpdated({ kind: 'regenerate' })
+      return
+    }
+    // 若涉及工作区文件变更或多轮回滚，自动打开预览抽屉供确认。
+    openMessageAction(message, 'review', { preview: result.data.preview || null, planId: result.data.planId || null })
+  } catch (failure) {
+    if (!disposed && request === version) error.value = failure.message
+  } finally {
+    if (!disposed) quickActionBusy.value = false
+  }
+}
+async function quickRewind(message) {
+  if (!selection.value || !message || !online.value || busy.value || quickActionBusy.value) return
+  const id = Number(message.messageId)
+  if (!Number.isSafeInteger(id) || id <= 0) { error.value = '消息身份无效，请刷新后再操作'; return }
+  const request = version, item = { ...selection.value }
+  quickActionBusy.value = true; error.value = ''
+  try {
+    const { data } = await remoteClient.confirmRewind({
+      threadId: item.threadId,
+      wholeThread: false,
+      messageId: id,
+      expected: null,
+      quick: true,
+    }, token)
+    guard(request)
+    if (data.state === 'review') {
+      openMessageAction(message, 'review', { preview: data.preview || null })
+      return
+    }
+    window.dispatchEvent(new CustomEvent('ppc:conversation-changed', { detail: { token, threadId: item.threadId } }))
+    await conversationUpdated({ kind: 'rewind' })
+  } catch (failure) {
+    if (!disposed && request === version) error.value = failure.message
+  } finally {
+    if (!disposed) quickActionBusy.value = false
+  }
+}
 async function quickNewConversation() { pickerAgent.value = selection.value?.agentId || remoteState.activeAgentId; await createConversation(); if (threadError.value) error.value = threadError.value }
-async function conversationUpdated(change) { if (change?.kind === 'rewind') await latest(); else await refreshConversation(); await composerTools.value?.refresh?.() }
+async function conversationUpdated(change) {
+  if (change?.kind === 'rewind') await latest()
+  else if (change?.kind === 'regenerate') await refreshConversation()
+  // edit 已由 performRemote 用服务端返回直接局部更新内存投影，不再重复拉取整页 24 条消息。
+  await composerTools.value?.refresh?.()
+}
 function applyTranscript(text) { if (!selection.value || !sessionReady.value) return; const next = [draft.value.trimEnd(), String(text).trim()].filter(Boolean).join('\n'); if (next.length > 131072) { error.value = '文字过长，请缩短后再加入'; return }; draft.value = next; draftChanged(); drawer.value = null }
 async function restoreRegeneration(recovery) {
   const request = version
@@ -753,16 +838,14 @@ async function send() {
   const editId = reading.editId || crypto.randomUUID()
   const input = { ...(Number.isSafeInteger(selectedThread.value.generation) ? { expectedGeneration: selectedThread.value.generation } : {}), threadId: item.threadId, agentId: item.agentId, content, attachmentIds: files.map(file => file.id), imageMode: imageRecognition, workspaceContext: workspaceReference }
   const outgoing = stageRemoteChat({ ...input, attachments: files }, observationId)
-  sending.value = { observationId, threadId: item.threadId, content, attachments: files, startedAt: Date.now(), phase: 'preparing' }
+  sending.value = { observationId, threadId: item.threadId, content, attachments: files, startedAt: Date.now(), phase: 'observing' }
   reading.editId = editId; reading.sendRequestId = observationId
   try {
-    // 先同步截取带发送标记的草稿快照，再立即清空输入框；网络提交仍排在这次落盘之后。
-    const saved = persistCurrent()
+    // 同步截取带发送标记的草稿快照后，后台异步落盘，立即发起网络提交不再等待本地 SQLite I/O。
+    persistCurrent().catch(() => {})
     draft.value = ''; attachments.value = []; workspaceContext.value = null; resizeComposer()
-    await saved; guard(request)
     if (historyWindow.value) latest()
     guard(request)
-    if (sending.value?.observationId === observationId) sending.value.phase = 'observing'
     await sendRemoteChat(input, { requestId: observationId }); guard(request)
     if (reading.editId === editId) {
       reading.sendRequestId = null; reading.editId = crypto.randomUUID(); persistLater()
@@ -770,7 +853,7 @@ async function send() {
   } catch (failure) {
     if (!disposed && request === version) {
       error.value = failure.message
-      if (sending.value?.phase === 'preparing' || ['not_sent', 'rejected', 'failed'].includes(failure.outcome)) {
+      if (['not_sent', 'rejected', 'failed'].includes(failure.outcome)) {
         remoteOutgoingMessages.delete(observationId)
         const resetDuringSend = Number.isSafeInteger(input.expectedGeneration) && remoteThreadGenerations.get(item.threadId) > input.expectedGeneration
         if ((reading.editId === editId || resetDuringSend) && !draft.value.trim() && !attachments.value.length) {
@@ -968,7 +1051,7 @@ watch(() => [selection.value?.threadId, remoteThreadGenerations.get(selection.va
   if (id !== previousId || previous === undefined || value === previous) return
   reading.sendRequestId = null; reading.anchor = null; reading.cursor = null
   reading.editId = crypto.randomUUID(); historyWindow.value = false; pages.value = []
-  latest()
+  latest({ clear: true })
 })
 watch(drawer, value => { if (value === 'dispatch' && !taskAgentId.value) taskAgentId.value = agent.value?.id || remoteState.activeAgentId || '' })
 // 从操作列表进入的确认页，取消或关闭时回到原列表；完成操作后由各流程直接关闭。
