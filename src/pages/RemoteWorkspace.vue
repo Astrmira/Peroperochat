@@ -38,7 +38,7 @@
           <p v-else-if="!rows.length" class="room-empty">{{ t('对话从这一句开始。') }}</p>
           <template v-for="(row, index) in rows" :key="row.key || row.surface.surfaceId">
             <div v-if="row.timestamp && (!index || dayKey(row.timestamp) !== dayKey(rows[index - 1].timestamp))" class="chat-date-divider"><span>{{ dayLabel(row.timestamp) }}</span></div>
-            <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-outgoing': !!row.outgoing, 'is-panel': !row.surface.messageId && row.surface.state !== 'open', 'is-pressing': pressingSurfaceId === row.surface.surfaceId, 'is-menu-target': bubbleMenu.open && bubbleMenu.row?.surface?.surfaceId === row.surface.surfaceId }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''" @pointerdown="onBubblePointerDown($event, row)" @pointermove="onBubblePointerMove($event)" @pointerup="clearBubblePress" @pointercancel="clearBubblePress" @contextmenu="onBubbleContextMenu($event, row)" @click.capture="onBubbleClickCapture($event)">
+            <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-outgoing': !!row.outgoing, 'is-panel': !row.surface.messageId && row.surface.state !== 'open', 'is-pressing': pressingSurfaceId === row.surface.surfaceId, 'is-menu-target': bubbleMenu.open && bubbleMenu.row?.surface?.surfaceId === row.surface.surfaceId }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''" @touchstart.passive="onBubbleTouchStart($event, row)" @touchmove.passive="onBubbleTouchMove($event)" @touchend="clearBubblePress" @touchcancel="clearBubblePress" @pointerdown="onBubblePointerDown($event, row)" @pointermove="onBubblePointerMove($event)" @pointerup="onBubblePointerEnd" @pointercancel="onBubblePointerEnd" @contextmenu="onBubbleContextMenu($event, row)" @click.capture="onBubbleClickCapture($event)">
               <RemoteSurface :surface="row.surface" :minimal="true" :started-at="waitingStart" :disabled="!online" @resource="openResource" @updated="refreshConversation" @resize="contentResized" />
               <div v-if="row.role === 'user' && row.outgoing" class="chat-outgoing-state" role="status">{{ t(({ sending: '发送中…', accepted: '已送达', unknown: '发送状态同步中' })[row.outgoing.state] || '发送失败') }}</div>
             </article>
@@ -53,7 +53,7 @@
       <div v-if="selection" ref="composerDock" class="chat-composer-dock">
       <RemoteQueue v-if="queueReady" ref="queuePanel" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :visible="tab === 'chat'" @updated="refreshConversation" @pending="showManagementPending" />
       <form class="chat-composer" @submit.prevent="send">
-        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :attach-disabled="!online || !verified || uploading || attachments.length >= 5" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @attach="fileInput?.click()" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
+        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :attach-disabled="!online || !verified || uploading || attachments.length >= 5" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @attach="fileInput?.click()" @actions="drawer = 'actions'" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
         <div v-if="workspaceContext" class="remote-draft-attachments"><span><RoomIcon name="files" />{{ t('工作台') }} · {{ workspaceContextLabel }}<button type="button" :aria-label="t('移除工作台引用')" @click="workspaceContext = null; draftChanged()"><RoomIcon name="close" /></button></span></div>
         <div v-if="attachments.length" class="remote-draft-attachments"><span v-for="(file, index) in attachments" :key="file.id"><RoomIcon name="document" />{{ file.name }}<button type="button" :aria-label="t('移除附件 {0}', [file.name])" @click="attachments.splice(index, 1); draftChanged()"><RoomIcon name="close" /></button></span></div>
         <div class="chat-input-line"><button type="button" class="chat-pill-action chat-pill-plus" :class="{ 'is-open': composerTools?.trayOpen }" :aria-expanded="!!composerTools?.trayOpen" :aria-label="t('更多工具与附件')" @click="composerTools?.toggleTray()"><RoomIcon name="plus" /></button><textarea ref="composer" v-model="draft" :disabled="!sessionReady" rows="1" maxlength="131072" :placeholder="t('消息')" @focus="composerTools?.closeTray()" @input="draftChanged" @keydown="composeKey" /><button v-if="busy" type="button" class="chat-send is-stop" :aria-label="t('停止远程回复')" :disabled="stopping || !online || sending?.phase === 'preparing'" @click="stop"><RoomIcon name="stop" /></button><button v-if="canSend" type="submit" class="chat-send" :disabled="!canSend" :aria-label="busy ? t('加入消息队列') : t('发送消息')"><RoomIcon name="send" /></button><button v-else-if="!busy" type="button" class="chat-pill-action chat-pill-voice" :disabled="!online || !verified || uploading || !!sending" :aria-label="t('语音输入')" @click="drawer = 'voice-input'"><RoomIcon name="mic" /></button></div>
@@ -115,6 +115,7 @@
         <RemoteSurface :surface="detailRow.surface" :process-only="true" :disabled="!online" @resource="openResource" @updated="refreshConversation" />
       </div>
       <p v-else class="remote-help">{{ t('这条消息没有额外的思考过程或工具调用记录。') }}</p>
+      <div v-if="rowCopyText(detailRow).trim()" class="chat-detail-selectable">{{ rowCopyText(detailRow) }}</div>
       <div class="remote-purpose-actions">
         <button type="button" class="room-secondary-button" @click="copyReply(detailRow)"><RoomIcon :name="copiedMessage === detailRow.surface.surfaceId ? 'check' : 'copy'" />{{ copiedMessage === detailRow.surface.surfaceId ? t('已复制') : t('复制正文') }}</button>
         <button v-if="detailRow.message && !detailRow.outgoing && detailRow.surface.state !== 'open'" type="button" class="room-text-button" :disabled="!online" @click="const msg = detailRow.message; detailSurfaceId = null; openMessageAction(msg)"><RoomIcon name="more" />{{ t('更多操作') }}</button>
@@ -498,32 +499,52 @@ function bubbleRectFromEvent(event) {
   const target = event.currentTarget?.querySelector?.('.remote-rich-text, .remote-surface') || event.currentTarget
   return target?.getBoundingClientRect ? target.getBoundingClientRect() : null
 }
-function onBubblePointerDown(event, row) {
-  if (event.button && event.button !== 0) return
-  if (event.target?.closest?.('button, a, input, textarea, select, summary, audio, video, .remote-file-card, .remote-input-card')) return
+function startBubblePress(x, y, rect, row) {
   clearBubblePress()
-  const rect = bubbleRectFromEvent(event)
-  longPressOrigin = { x: event.clientX, y: event.clientY }
+  longPressOrigin = { x, y }
   pressingSurfaceId.value = row.surface.surfaceId
   longPressTimer = setTimeout(() => {
     longPressTimer = null
     pressingSurfaceId.value = null
     suppressNextBubbleClick = true
-    setTimeout(() => { suppressNextBubbleClick = false }, 400)
+    setTimeout(() => { suppressNextBubbleClick = false }, 420)
     if (navigator.vibrate) try { navigator.vibrate(10) } catch { /* 忽略不支持震动的环境。 */ }
-    openBubbleMenuFor(row, { x: longPressOrigin?.x ?? event.clientX, y: longPressOrigin?.y ?? event.clientY, rect })
-  }, 380)
+    openBubbleMenuFor(row, { x: longPressOrigin?.x ?? x, y: longPressOrigin?.y ?? y, rect })
+  }, 320)
+}
+function onBubbleTouchStart(event, row) {
+  if (event.touches?.length !== 1) { clearBubblePress(); return }
+  if (event.target?.closest?.('button, a, input, textarea, select, summary, audio, video, .remote-file-card, .remote-input-card')) return
+  const touch = event.touches[0]
+  startBubblePress(touch.clientX, touch.clientY, bubbleRectFromEvent(event), row)
+}
+function onBubbleTouchMove(event) {
+  if (!longPressTimer || !longPressOrigin || !event.touches?.length) return
+  const touch = event.touches[0]
+  if (Math.hypot(touch.clientX - longPressOrigin.x, touch.clientY - longPressOrigin.y) > 12) clearBubblePress()
+}
+function onBubblePointerDown(event, row) {
+  // 触摸端改由 touchstart 接管，避免 Android WebView 在长按途中触发 pointercancel 取消计时器。
+  if (event.pointerType === 'touch') return
+  if (event.button && event.button !== 0) return
+  if (event.target?.closest?.('button, a, input, textarea, select, summary, audio, video, .remote-file-card, .remote-input-card')) return
+  startBubblePress(event.clientX, event.clientY, bubbleRectFromEvent(event), row)
+}
+function onBubblePointerEnd(event) {
+  if (event.pointerType !== 'touch') clearBubblePress()
 }
 function onBubblePointerMove(event) {
-  if (!longPressTimer || !longPressOrigin) return
-  if (Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y) > 10) clearBubblePress()
+  if (event.pointerType === 'touch' || !longPressTimer || !longPressOrigin) return
+  if (Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y) > 12) clearBubblePress()
 }
 function onBubbleContextMenu(event, row) {
   if (event.target?.closest?.('input, textarea, select')) return
-  // 桌面端已选中局部文字时保留浏览器原生右键菜单，未选文字时弹出快捷操作浮窗。
-  if (window.getSelection?.()?.toString()?.trim()) return
+  const isTouchDevice = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches
+  // 桌面端已选中局部文字时保留浏览器原生右键菜单；触摸端统一弹出气泡操作浮窗。
+  if (!isTouchDevice && window.getSelection?.()?.toString()?.trim()) return
   event.preventDefault()
   clearBubblePress()
+  if (bubbleMenu.open && bubbleMenu.row?.surface?.surfaceId === row.surface.surfaceId) return
   openBubbleMenuFor(row, { x: event.clientX, y: event.clientY, rect: bubbleRectFromEvent(event) })
 }
 function onBubbleClickCapture(event) {

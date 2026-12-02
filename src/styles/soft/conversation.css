@@ -34,17 +34,25 @@
   color: var(--ui-ink);
   box-shadow: 0 3px 12px color-mix(in srgb, var(--ui-ink) 6%, transparent);
 }
-.remote-workspace[data-ui='soft'] .chat-float-circle { width: 40px; padding: 0; }
+.remote-workspace[data-ui='soft'] .chat-float-circle { width: 40px; padding: 0; cursor: pointer; }
 .remote-workspace[data-ui='soft'] .chat-float-circle svg { width: 19px; height: 19px; }
-.remote-workspace[data-ui='soft'] .chat-float-capsule { padding: 0 4px; gap: 2px; }
+.remote-workspace[data-ui='soft'] .chat-float-capsule { padding: 0 5px; gap: 2px; }
 .remote-workspace[data-ui='soft'] .chat-float-action {
   position: relative;
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
+  margin: 0;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  box-shadow: none;
   color: var(--ui-ink);
+  cursor: pointer;
   transition: background-color 150ms, color 150ms;
 }
 .remote-workspace[data-ui='soft'] .chat-float-action:hover { background: var(--ui-inset); color: var(--ui-accent); }
@@ -293,91 +301,117 @@
 .remote-workspace[data-ui='soft'] .chat-send > svg { width: 17px; height: 17px; }
 .remote-workspace[data-ui='soft'] .chat-send:disabled { opacity: .45; box-shadow: none; }
 
-/* 折叠工具面板：点击 + 后从输入胶囊上方轻巧展开。 */
+/* 折叠工具面板：上方 2x2 统一状态胶囊，下方 4x2 对称快捷功能格，整体克制干净。 */
 .remote-workspace[data-ui='soft'] .chat-composer-tray {
   margin-bottom: 8px;
-  padding: 10px 12px 12px;
+  padding: 12px;
   border: 1px solid var(--ui-line);
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--ui-raised);
-  box-shadow: var(--ui-floating-shadow);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--ui-ink) 10%, transparent);
 }
-.remote-workspace[data-ui='soft'] .chat-tray-head {
+.remote-workspace[data-ui='soft'] .chat-tray-pills {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills .chat-model-controls,
+.remote-workspace[data-ui='soft'] .chat-tray-pill-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills .chat-model-choice,
+.remote-workspace[data-ui='soft'] .chat-tray-pills .chat-effort-choice {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--ui-line);
-}
-.remote-workspace[data-ui='soft'] .chat-model-controls { min-width: 0; gap: 6px; }
-.remote-workspace[data-ui='soft'] .chat-model-choice { flex: 1 1 0; max-width: none; }
-.remote-workspace[data-ui='soft'] .chat-effort-choice { max-width: 58%; }
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact) {
-  min-height: 32px;
-  max-width: 100%;
-  padding: 4px 7px;
-  margin-inline: -4px;
-  gap: 5px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  box-shadow: none;
-  font-size: var(--ui-caption);
-}
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact):not(:disabled):hover,
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact)[aria-expanded='true'] {
-  border: 0;
-  background: var(--ui-soft);
-  box-shadow: none;
-}
-.remote-workspace[data-ui='soft'] .chat-model-choice .remote-select-chip { color: var(--ui-accent); }
-.remote-workspace[data-ui='soft'] .chat-effort-choice .reasoning-picker.is-compact { color: var(--effort-color); }
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact) > span { flex: 0 1 auto; }
-.remote-workspace[data-ui='soft'] .chat-model-controls :is(.remote-select-chip, .reasoning-picker.is-compact) > svg:last-child { opacity: .65; }
-.remote-workspace[data-ui='soft'] .chat-context-meter { min-height: 32px; color: var(--success); font-size: max(10px, calc(var(--ui-text) - 4px)); padding-inline: 2px; cursor: pointer; }
-.remote-workspace[data-ui='soft'] .chat-tray-mode {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 0 8px;
-}
-.remote-workspace[data-ui='soft'] .chat-tray-mode .remote-select-chip {
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 1px solid var(--ui-line);
-  border-radius: 999px;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: 11px;
   background: var(--ui-inset);
-  font-size: var(--ui-caption);
+  box-shadow: none;
   color: var(--ui-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 140ms, border-color 140ms, color 140ms;
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter):not(:disabled):hover,
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact)[aria-expanded='true'] {
+  background: var(--ui-soft);
+  border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  color: var(--ui-accent);
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter):disabled {
+  opacity: .5;
+  cursor: default;
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > svg:first-child,
+.remote-workspace[data-ui='soft'] .chat-tray-pills .reasoning-picker.is-compact > .reasoning-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ui-muted);
+}
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > svg:last-child {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  margin-left: auto;
+  color: var(--ui-muted);
+  opacity: .75;
 }
 .remote-workspace[data-ui='soft'] .chat-tray-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
 }
 .remote-workspace[data-ui='soft'] .chat-tray-grid > button {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  min-height: 58px;
-  padding: 8px 4px;
+  gap: 6px;
+  min-height: 60px;
+  padding: 9px 4px;
   border: 0;
   border-radius: 12px;
   background: var(--ui-inset);
   color: var(--ui-ink);
   font: inherit;
   font-size: 11px;
+  font-weight: 500;
   line-height: 1.25;
   cursor: pointer;
   transition: background-color 140ms, color 140ms;
 }
-.remote-workspace[data-ui='soft'] .chat-tray-grid > button > svg { width: 18px; height: 18px; color: var(--ui-accent); }
+.remote-workspace[data-ui='soft'] .chat-tray-grid > button > svg { width: 18px; height: 18px; color: color-mix(in srgb, var(--ui-ink) 80%, transparent); }
 .remote-workspace[data-ui='soft'] .chat-tray-grid > button:hover:not(:disabled) { background: var(--ui-soft); color: var(--ui-accent); }
-.remote-workspace[data-ui='soft'] .chat-tray-grid > button:disabled { opacity: .4; cursor: default; }
-.remote-workspace[data-ui='soft'] .chat-composer-origin { font-size: max(10px, calc(var(--ui-text) - 4px)); opacity: .75; }
+.remote-workspace[data-ui='soft'] .chat-tray-grid > button:hover:not(:disabled) > svg { color: var(--ui-accent); }
+.remote-workspace[data-ui='soft'] .chat-tray-grid > button:disabled { opacity: .42; cursor: default; }
 
 /* 头像中心抽屉与消息详情抽屉辅助排版。 */
 .chat-avatar-hub-head {
@@ -393,6 +427,33 @@
 .chat-avatar-hub-head small > i { width: 6px; height: 6px; border-radius: 50%; background: var(--room-muted); flex: none; }
 .chat-avatar-hub-head small > i[data-online='true'] { background: var(--success); }
 .chat-detail-process { margin-bottom: 14px; }
+.chat-detail-selectable {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-inset);
+  color: var(--ui-ink);
+  font-size: var(--ui-label);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 36dvh;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* 触摸端气泡禁用系统选字长按呼出，保证自定义长按浮窗 100% 稳定触发。 */
+@media (pointer: coarse), (hover: none) {
+  .remote-workspace[data-ui='soft'] .chat-turn,
+  .remote-workspace[data-ui='soft'] .chat-turn .remote-rich-prose,
+  .remote-workspace[data-ui='soft'] .chat-turn .remote-stream-tail {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
 
 .remote-workspace[data-ui='soft'] .chat-queue-summary { margin: 0 4px 6px auto; width: fit-content; max-width: calc(100% - 8px); }
 .remote-workspace[data-ui='soft'] .chat-queue-chip { width: auto; min-height: 32px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--ui-line); background: var(--ui-inset); color: var(--ui-ink); gap: 7px; }

@@ -3,13 +3,12 @@
     <button v-if="recovery" type="button" class="chat-recovery-chip" @click="recoveryOpen = true"><RemoteIcon name="refresh" /><span>{{ recovery.canRestore ? t('有一段输入可以恢复') : ['saved', 'ready'].includes(recovery.state) ? t('消息修改已保存') : t('上次回复需要确认') }}</span><RemoteIcon name="arrow" /></button>
     <Transition name="soft-popover">
       <section v-if="trayOpen" class="chat-composer-tray" :aria-label="t('更多输入选项')">
-        <div class="chat-tray-head">
+        <div class="chat-tray-pills">
           <RemoteModelControls compact :thread-id="threadId" :disabled="blocked || running" @changed="$emit('changed')" @capabilities="$emit('capabilities', $event)" @pending="$emit('pending')" @busy="$emit('busy', $event)" />
-          <button type="button" class="chat-context-meter" :aria-label="t('查看上下文用量')" @click="trayOpen = false; budgetOpen = true">{{ budgetLabel }}</button>
-        </div>
-        <div class="chat-tray-mode">
-          <RemoteSelect compact :model-value="interactionMode || 'chat'" :label="t('对话模式')" :options="modeOptions" :disabled="modeDisabled" @update:model-value="$emit('interaction', $event)"><template #prefix><RemoteIcon :name="modeIcon" /></template></RemoteSelect>
-          <span class="chat-composer-origin"><RemoteIcon name="shield" />infOS</span>
+          <div class="chat-tray-pill-row">
+            <RemoteSelect compact :model-value="interactionMode || 'chat'" :label="t('对话模式')" :options="modeOptions" :disabled="modeDisabled" @update:model-value="$emit('interaction', $event)"><template #prefix><RemoteIcon :name="modeIcon" /></template></RemoteSelect>
+            <button type="button" class="chat-context-meter" :aria-label="t('查看上下文用量')" @click="trayOpen = false; budgetOpen = true"><RemoteIcon name="pulse" /><span>{{ budgetLabel }}</span><RemoteIcon name="next" /></button>
+          </div>
         </div>
         <div class="chat-tray-grid">
           <button type="button" :disabled="attachDisabled" @click="pick('attach')"><RemoteIcon name="image" /><span>{{ t('图片/文件') }}</span></button>
@@ -20,6 +19,7 @@
           <button type="button" @click="pick('image-mode')"><RemoteIcon name="tuning" /><span>{{ imageLabel || t('识图方式') }}</span></button>
           <button type="button" :disabled="blocked" @click="trayOpen = false; answerPreferencesOpen = true"><RemoteIcon name="edit" /><span>{{ tr('预填充') }}</span></button>
           <button v-if="content" type="button" @click="pick('clear')"><RemoteIcon name="close" /><span>{{ t('清空输入') }}</span></button>
+          <button v-else type="button" @click="pick('actions')"><RemoteIcon name="more" /><span>{{ t('会话操作') }}</span></button>
         </div>
       </section>
     </Transition>
@@ -46,7 +46,7 @@ import { remoteClient } from '../../services/remote'
 import { currentToken, assertToken, sameToken } from '../../stores/mode'
 
 const props = defineProps({ threadId: String, agentId: String, content: String, blocked: Boolean, attachDisabled: Boolean, running: Boolean, modeDisabled: Boolean, interactionMode: String, imageLabel: String })
-const emit = defineEmits(['attach', 'interaction', 'image-mode', 'settings', 'voice', 'new-thread', 'clear', 'workbench', 'changed', 'capabilities', 'pending', 'restore', 'busy'])
+const emit = defineEmits(['attach', 'actions', 'interaction', 'image-mode', 'settings', 'voice', 'new-thread', 'clear', 'workbench', 'changed', 'capabilities', 'pending', 'restore', 'busy'])
 
 const token = currentToken(), root = ref(null), budget = ref(null), budgetError = ref(''), budgetOpen = ref(false), trayOpen = ref(false), recovery = ref(null)
 const recoveryOpen = ref(false)
@@ -78,7 +78,7 @@ function refresh(event) { if (event?.detail && (!sameToken(event.detail.token, t
 function onOutsidePointer(event) {
   if (!trayOpen.value) return
   if (root.value?.contains(event.target)) return
-  if (event.target?.closest?.('.remote-select-popover, .reasoning-popover, .room-drawer-overlay')) return
+  if (event.target?.closest?.('.remote-compact-popover, .reasoning-compact-popover, .remote-popover-backdrop, .reasoning-popover-backdrop, .room-drawer-overlay')) return
   trayOpen.value = false
 }
 function onKeydown(event) {

@@ -11,7 +11,7 @@ export function characterCg(agent, appearance) { return appearance?.cg || builti
 export function useRemoteTheme(agentId) {
   const token = currentToken(), system = window.matchMedia('(prefers-color-scheme: dark)')
   const systemDark = ref(system.matches), ready = ref(false), saving = ref(false), error = ref('')
-  const display = reactive({ theme: 'light', palette: 'standard', showCg: true, reduceMotion: false, roleStyle: false, fontSize: 15 })
+  const display = reactive({ theme: 'light', palette: 'standard', showCg: true, reduceMotion: false, roleStyle: false, fontSize: 16 })
   let disposed = false, saveVersion = 0
   const mode = computed(() => display.theme === 'system' ? systemDark.value ? 'dark' : 'light' : display.theme)
   watch(mode, scheme => setThemeChrome(scheme, journalThemes), { immediate: true })
@@ -19,7 +19,7 @@ export function useRemoteTheme(agentId) {
   provide(APP_BACKGROUND, background)
   const theme = computed(() => ({
     mode: mode.value, reduceMotion: display.reduceMotion, backgroundActive: background.active, bubble: 'standard', decoration: 'none',
-    style: { ...themeVariables(mode.value, journalThemes), ...background.style, '--remote-font-size': (display.fontSize || 15) + 'px', '--remote-chat-size': ((display.fontSize || 15) + 1) + 'px' }
+    style: { ...themeVariables(mode.value, journalThemes), ...background.style, '--remote-font-size': (display.fontSize || 16) + 'px', '--remote-chat-size': ((display.fontSize || 16) + 1) + 'px' }
   }))
   provide(REMOTE_THEME, theme)
   function systemChanged(event) { systemDark.value = event.matches }

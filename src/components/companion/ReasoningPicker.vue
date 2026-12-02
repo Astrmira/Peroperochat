@@ -1,5 +1,5 @@
 <template>
-  <button ref="trigger" type="button" class="reasoning-picker remote-select" :class="{ 'is-compact': compact }" :data-effort="shown" :disabled="disabled" :aria-label="`${tr('思考强度')}：${selectionLabel}`" aria-haspopup="dialog" :aria-expanded="open" @click="toggleOpen"><ReasoningIcon :level="shown" /><span>{{ compact && shown !== 'unknown' ? tr('思考 · {0}', [selectionLabel]) : selectionLabel }}</span><RemoteIcon name="down" /></button>
+  <button ref="trigger" type="button" class="reasoning-picker remote-select" :class="{ 'is-compact': compact }" :data-effort="shown" :disabled="disabled" :aria-label="`${tr('思考强度')}：${selectionLabel}`" aria-haspopup="dialog" :aria-expanded="open" @click="toggleOpen"><ReasoningIcon :level="shown" /><span>{{ compact ? compactLabel : selectionLabel }}</span><RemoteIcon name="down" /></button>
   <Teleport to="body">
     <div v-if="open && usePopover" class="reasoning-popover-backdrop" @click="open = false" />
     <Transition name="soft-popover">
@@ -25,6 +25,7 @@ const trigger = ref(null), open = ref(false), usePopover = ref(false), popoverSt
 const remoteTheme = inject(REMOTE_THEME, null)
 const shown = computed(() => props.modelValue ? reasoningLevel(props.modelValue) : props.inherit ? props.effective : 'default')
 const selectionLabel = computed(() => tr(props.modelValue === 'minimal' ? '极低' : reasoningLabels[shown.value] || '思考'))
+const compactLabel = computed(() => shown.value === 'unknown' ? tr('思考') : shown.value === 'default' ? tr('思考 · 默认') : tr('思考 · {0}', [selectionLabel.value]))
 const choices = computed(() => props.options.map(item => {
   const value = String(item.value ?? ''), level = value ? reasoningLevel(value) : props.inherit ? props.effective : 'default'
   return { value, level, label: !value ? tr(props.inherit ? '自动' : '不额外指定') : value === 'minimal' ? tr('极低') : tr(reasoningLabels[level] || item.label), hint: !value && props.inherit ? tr('当前：{0}', [tr(reasoningLabels[props.effective] || '思考')]) : tr(reasoningHints[level] || '交给模型自行决定') }

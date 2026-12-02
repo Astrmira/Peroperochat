@@ -11,18 +11,56 @@
       <details class="phase-fold"><summary><RemoteIcon name="shield" />{{ t('设施与管家') }}<RemoteIcon name="down" /></summary><div class="remote-purpose-actions"><RemoteAction icon="plus" :disabled="busy || uncertain" @click="configure('facility')">{{ t('创建设施') }}</RemoteAction><RemoteAction icon="settings" :disabled="busy || uncertain" @click="configure('butler')">{{ t('管家设置') }}</RemoteAction><RemoteAction icon="refresh" :disabled="busy" @click="run(load)">{{ t('刷新') }}</RemoteAction></div></details>
     </template>
     <template v-else>
-      <header class="phase-room-heading"><button class="room-icon-button" :aria-label="t('返回')" :disabled="busy" @click="exitRoom"><RemoteIcon name="back" /></button><div><small>{{ selectedFacility?.name }} · {{ t('{0} 位角色在场', [members.length]) }}</small><h2>{{ current.name }}</h2></div><button class="room-icon-button" :aria-label="t('房间里的大家')" @click="operation = 'members'"><RemoteIcon name="people" /></button></header>
-      <button v-if="environment.length" class="phase-room-environment" @click="configure('environment')"><RemoteIcon name="sun" /><span v-for="item in environment.slice(0, 2)" :key="item[0]">{{ item[1] }}</span><RemoteIcon name="down" /></button>
-      <RemoteFeedback v-if="active" :message="uncertain ? t('发送结果待确认') : ''" :action-label="t('去核对')" @action="$emit('pending')" />
-      <div ref="history" class="phase-room-history" style="overflow-anchor: none" @scroll.passive="savePosition">
-        <p v-if="loadingRoom && !projection" class="phase-empty" role="status">{{ t('正在读取…') }}</p>
-        <p v-else-if="!rows.length" class="phase-empty">{{ t(members.length ? '这里还没有消息' : '先邀请角色进来，就能一起聊天。') }}<button v-if="!members.length" class="room-text-button" @click="configure('member')">{{ t('邀请角色') }}</button></p>
-        <article v-for="row in rows" :key="row.message.messageId" :data-chat-message="row.message.messageId" class="phase-group-message" :class="{ mine: row.message.role === 'user', system: row.message.role === 'system' }"><RemoteAvatar v-if="row.message.role === 'assistant'" :id="row.message.senderId" :label="agentName(row.message.senderId)" fit="contain" /><RemoteUserAvatar v-if="isLocalOwnerMessage({ ...row.message, channel: 'group', platform: 'stronghold' })" /><div><header><strong>{{ row.message.role === 'user' ? t('你') : agentName(row.message.senderId) }}</strong><time>{{ time(row.message.timestamp) }}</time><button v-if="row.message.role === 'user'" class="room-icon-button" :aria-label="t('删除这轮群聊')" :disabled="busy || uncertain" @click="deleting = row.message.messageId; configure('delete_message')"><RemoteIcon name="more" /></button></header><div class="phase-group-bubble"><RemoteSurface v-if="row.surface" :surface="row.surface" :disabled="!online || !active" @resource="$emit('resource', $event)" @updated="refreshProjection" @resize="followLatest" /><RemoteRichText v-else :source="row.message.content || ''" :node-id="'room-message-' + row.message.messageId" @resource="$emit('resource', $event)" @resize="followLatest" /></div></div></article>
-        <div v-if="round" class="phase-group-round"><details><summary><span class="phase-dot" /><span>{{ roundLabel }}</span><small>{{ round.agents.filter(agent => ['completed', 'failed'].includes(agent.status)).length }} / {{ round.agents.length }}</small><RemoteIcon name="down" /></summary><div v-for="agent in round.agents" :key="agent.id" class="phase-round-member"><RemoteAvatar :id="agent.id" :label="agentName(agent.id)" /><span>{{ agentName(agent.id) }}</span><small>{{ t(agent.status === 'queued' ? '准备接话' : agent.status === 'tool' ? '正在使用工具' : agent.status === 'completed' ? '接话结束' : agent.status === 'failed' ? '回复失败' : '正在回复') }}</small></div></details></div>
-        <article v-for="agent in draftReplies" :key="agent.id" :data-chat-message="`draft:${agent.id}`" class="phase-group-message"><RemoteAvatar :id="agent.id" :label="agentName(agent.id)" /><div><header><strong>{{ agentName(agent.id) }}</strong><small>{{ t(agent.status === 'failed' ? '回复失败' : agent.status === 'completed' ? '接话结束' : '正在回复') }}</small></header><div class="phase-group-bubble"><RemoteStreamText :source="agent.draft" :active="agent.status === 'streaming'" @resource="$emit('resource', $event)" @resize="followLatest" /></div></div></article>
+      <div class="phase-room-stage">
+        <header class="phase-room-heading is-floating">
+          <button type="button" class="chat-float-circle" :aria-label="t('返回')" :disabled="busy" @click="exitRoom"><RemoteIcon name="back" /></button>
+          <button type="button" class="phase-room-float-title" :aria-label="t('房间里的大家')" @click="operation = 'members'">
+            <span v-if="members.length" class="phase-room-float-avatars"><RemoteAvatar v-for="member in members.slice(0, 3)" :key="member.agentId" :id="member.agentId" :label="agentName(member.agentId)" fit="cover" /></span>
+            <span class="phase-room-float-pill"><strong>{{ current.name }}</strong><small>{{ t('{0}人', [members.length]) }}</small></span>
+          </button>
+          <div class="chat-float-capsule">
+            <button v-if="environment.length" type="button" class="chat-float-action" :aria-label="t('房间环境')" :title="environment.slice(0, 2).map(item => item[1]).join(' · ')" @click="configure('environment')"><RemoteIcon name="sun" /></button>
+            <button type="button" class="chat-float-action" :aria-label="t('房间里的大家')" @click="operation = 'members'"><RemoteIcon name="people" /></button>
+          </div>
+        </header>
+        <RemoteFeedback v-if="active" :message="uncertain ? t('发送结果待确认') : ''" :action-label="t('去核对')" @action="$emit('pending')" />
+        <div ref="history" class="phase-room-history" style="overflow-anchor: none" @scroll.passive="savePosition">
+          <p v-if="loadingRoom && !projection" class="phase-empty" role="status">{{ t('正在读取…') }}</p>
+          <p v-else-if="!rows.length" class="phase-empty">{{ t(members.length ? '这里还没有消息' : '先邀请角色进来，就能一起聊天。') }}<button v-if="!members.length" class="room-text-button" @click="configure('member')">{{ t('邀请角色') }}</button></p>
+          <article v-for="row in rows" :key="row.message.messageId" :data-chat-message="row.message.messageId" class="phase-group-message" :class="{ mine: isOwnGroupMessage(row.message), system: row.message.role === 'system' && !isOwnGroupMessage(row.message) }">
+            <RemoteAvatar v-if="!isOwnGroupMessage(row.message) && row.message.role === 'assistant'" :id="row.message.senderId" :label="agentName(row.message.senderId)" fit="cover" />
+            <div>
+              <header v-if="!isOwnGroupMessage(row.message)"><strong>{{ agentName(row.message.senderId) }}</strong><time>{{ time(row.message.timestamp) }}</time></header>
+              <div class="phase-group-bubble"><RemoteSurface v-if="row.surface" :surface="row.surface" :disabled="!online || !active" @resource="$emit('resource', $event)" @updated="refreshProjection" @resize="followLatest" /><RemoteRichText v-else :source="row.message.content || ''" :node-id="'room-message-' + row.message.messageId" @resource="$emit('resource', $event)" @resize="followLatest" /></div>
+              <footer v-if="row.message.role === 'user'" class="phase-group-mine-meta"><time>{{ time(row.message.timestamp) }}</time><button type="button" class="phase-group-delete-btn" :aria-label="t('删除这轮群聊')" :disabled="busy || uncertain" @click="deleting = row.message.messageId; configure('delete_message')"><RemoteIcon name="more" /></button></footer>
+            </div>
+          </article>
+          <div v-if="round" class="phase-group-round"><details><summary><span class="phase-dot" /><span>{{ roundLabel }}</span><small>{{ round.agents.filter(agent => ['completed', 'failed'].includes(agent.status)).length }} / {{ round.agents.length }}</small><RemoteIcon name="down" /></summary><div v-for="agent in round.agents" :key="agent.id" class="phase-round-member"><RemoteAvatar :id="agent.id" :label="agentName(agent.id)" /><span>{{ agentName(agent.id) }}</span><small>{{ t(agent.status === 'queued' ? '准备接话' : agent.status === 'tool' ? '正在使用工具' : agent.status === 'completed' ? '接话结束' : agent.status === 'failed' ? '回复失败' : '正在回复') }}</small></div></details></div>
+          <article v-for="agent in draftReplies" :key="agent.id" :data-chat-message="`draft:${agent.id}`" class="phase-group-message"><RemoteAvatar :id="agent.id" :label="agentName(agent.id)" fit="cover" /><div><header><strong>{{ agentName(agent.id) }}</strong><small>{{ t(agent.status === 'failed' ? '回复失败' : agent.status === 'completed' ? '接话结束' : '正在回复') }}</small></header><div class="phase-group-bubble"><RemoteStreamText :source="agent.draft" :active="agent.status === 'streaming'" @resource="$emit('resource', $event)" @resize="followLatest" /></div></div></article>
+        </div>
+        <Transition name="soft-float"><button v-if="!atEnd" class="phase-room-latest" @click="jumpLatest"><RemoteIcon name="down" />{{ t('回到最新') }}</button></Transition>
       </div>
-      <button v-if="!atEnd" class="phase-room-latest" @click="jumpLatest"><RemoteIcon name="down" />{{ t('回到最新') }}</button>
-      <form class="phase-group-composer" @submit.prevent="send"><div class="phase-mention-row"><span>{{ t('这次想问') }}</span><button v-for="item in mentionOptions" :key="item.value" type="button" :class="{ selected: mention === item.value }" :aria-pressed="mention === item.value" :disabled="busy || loadingRoom" @click="mention = item.value; queueSave()"><RemoteAvatar v-if="!['', '@all'].includes(item.value)" :id="item.value" :label="item.label" />{{ item.label }}</button></div><div class="phase-compose-line"><textarea ref="composer" v-model="message" rows="1" maxlength="16000" :placeholder="t('和大家说点什么…')" :aria-label="t('群聊')" :disabled="busy || loadingRoom || !online" @input="editDraft" /><button class="room-primary-button" type="submit" :aria-label="t('发送')" :disabled="busy || loadingRoom || !online || uncertain || !enabledMembers.length || !message.trim()"><RemoteIcon name="send" /></button></div></form>
+      <form ref="composerRoot" class="phase-group-composer" @submit.prevent="send">
+        <Transition name="soft-popover">
+          <div v-if="mentionOpen" class="phase-mention-popover" role="listbox" :aria-label="t('选择对话对象')">
+            <button v-for="item in mentionOptions" :key="item.value" type="button" role="option" :class="{ selected: mention === item.value }" :aria-selected="mention === item.value" :disabled="busy || loadingRoom" @click="selectMention(item.value)">
+              <RemoteAvatar v-if="!['', '@all'].includes(item.value)" :id="item.value" :label="item.label" />
+              <span v-else class="phase-mention-badge"><RemoteIcon :name="item.value === '@all' ? 'people' : 'chat'" /></span>
+              <span>{{ item.label }}</span>
+              <RemoteIcon v-if="mention === item.value" class="phase-mention-check" name="check" />
+            </button>
+          </div>
+        </Transition>
+        <div class="phase-compose-line">
+          <button type="button" class="phase-mention-trigger" :class="{ 'is-active': !!mention || mentionOpen }" :aria-expanded="mentionOpen" :aria-label="t('选择回复对象：{0}', [activeMentionLabel])" :disabled="busy || loadingRoom" @click="mentionOpen = !mentionOpen">
+            <RemoteAvatar v-if="mention && mention !== '@all'" :id="mention" :label="activeMentionLabel" />
+            <span v-else class="phase-mention-at">@</span>
+            <span v-if="mention" class="phase-mention-label">{{ activeMentionLabel }}</span>
+          </button>
+          <textarea ref="composer" v-model="message" rows="1" maxlength="16000" :placeholder="t('和大家说点什么…')" :aria-label="t('群聊')" :disabled="busy || loadingRoom || !online" @focus="mentionOpen = false" @input="editDraft" @keydown="composeKey" />
+          <button class="phase-group-send" type="submit" :aria-label="t('发送')" :disabled="busy || loadingRoom || !online || uncertain || !enabledMembers.length || !message.trim()"><RemoteIcon name="send" /></button>
+        </div>
+      </form>
     </template>
     <RoomDrawer v-if="operation" :title="t(titles[operation] || '房间设置')" :busy="busy" :before-close="beforeCloseOperation" @close="operation = null"><RemoteFeedback :message="error" />
       <template v-if="operation === 'members'"><div class="phase2 phase-destinations"><button v-for="member in members" :key="member.agentId" @click="mention = member.agentId; operation = null; queueSave(); composer?.focus()"><RemoteAvatar :id="member.agentId" :label="agentName(member.agentId)" fit="contain" /><span><strong>{{ agentName(member.agentId) }}</strong><small>{{ t('这次想问') }}</small></span><RemoteIcon name="chat" /></button></div><div class="remote-purpose-actions"><RemoteAction icon="plus" :disabled="busy || uncertain" @click="configure('member')">{{ t('邀请角色') }}</RemoteAction><RemoteAction icon="edit" :disabled="busy || uncertain" @click="configure('edit')">{{ t('房间资料') }}</RemoteAction><RemoteAction icon="sun" :disabled="busy || uncertain" @click="configure('environment')">{{ t('房间环境') }}</RemoteAction><RemoteAction icon="shield" :disabled="busy || uncertain" @click="configure('command')">{{ t('管家指令') }}</RemoteAction></div><RemoteAction icon="trash" tone="danger" :disabled="busy || uncertain" @click="configure('delete')">{{ t('删除房间') }}</RemoteAction></template>
@@ -38,8 +76,6 @@ import { useChatScroll } from '../../composables/useChatScroll'
 import RemoteFeedback from './RemoteFeedback.vue'
 import RemoteIcon from './RemoteIcon.vue'
 import RemoteAvatar from './RemoteAvatar.vue'
-import RemoteUserAvatar from './RemoteUserAvatar.vue'
-import { isLocalOwnerMessage } from '../../utils/userAvatarCrop'
 import RemoteSurface from './RemoteSurface.vue'
 import RemoteRichText from './RemoteRichText.vue'
 import RemoteStreamText from './RemoteStreamText.vue'
@@ -57,7 +93,7 @@ import { t, remoteDate } from '../../i18n/remote'
 const props = defineProps({ agentId: String, active: { type: Boolean, default: true } })
 const emit = defineEmits(['pending', 'resource', 'room-change'])
 const { token, read, write, run, guard, busy, writing, error, unresolved } = useRemoteManagement()
-const rooms = ref([]), facilities = ref([]), current = ref(null), projection = ref(null), facilityId = ref(''), search = ref(''), message = ref(''), mention = ref(''), operation = ref(null), form = ref(/** @type {import('../../types/ui').DataRecord} */ ({})), baseline = ref('{}'), deleting = ref(''), discardOperation = ref(false), loadingRoom = ref(false), notice = ref(''), storageError = ref(''), history = ref(null), composer = ref(null), atEnd = ref(true), round = ref(null)
+const rooms = ref([]), facilities = ref([]), current = ref(null), projection = ref(null), facilityId = ref(''), search = ref(''), message = ref(''), mention = ref(''), mentionOpen = ref(false), composerRoot = ref(null), operation = ref(null), form = ref(/** @type {import('../../types/ui').DataRecord} */ ({})), baseline = ref('{}'), deleting = ref(''), discardOperation = ref(false), loadingRoom = ref(false), notice = ref(''), storageError = ref(''), history = ref(null), composer = ref(null), atEnd = ref(true), round = ref(null)
 const resizeComposer = useMeasuredTextarea(composer, () => message.value, 100)
 const chatScroll = useChatScroll(history, atEnd, () => props.active && !loadingRoom.value)
 let disposed = false, timer = null, saveTimer = null, reading = false, roomVersion = 0, projectionRequest = 0, draftRequestId = null, stopEvents = null, frame = null, events = [], decide = null, refreshing = false
@@ -77,13 +113,23 @@ const uncertain = computed(() => unresolved.value || [...remotePendingRequests.v
 const environment = computed(() => { try { const value = current.value?.environmentJson ? JSON.parse(current.value.environmentJson) : {}; return Object.entries(value).filter(([, value]) => ['string', 'number', 'boolean'].includes(typeof value)) } catch { return [] } })
 const rows = computed(() => { const surfaces = new Map((projection.value?.surfaces || []).map(surface => [surface.surfaceId, surface])); return (projection.value?.messages || []).map(message => ({ message, surface: surfaces.get(message.surfaceId) })) })
 const mentionOptions = computed(() => [{ value: '', label: t('自动选择') }, { value: '@all', label: t('全体成员') }, ...enabledMembers.value.map(member => ({ value: member.agentId, label: agentName(member.agentId) }))])
+const activeMentionLabel = computed(() => mentionOptions.value.find(item => item.value === mention.value)?.label || t('自动选择'))
+function isOwnGroupMessage(msg) { return msg?.role === 'user' || msg?.senderId === 'user' }
+function selectMention(value) { mention.value = value; mentionOpen.value = false; queueSave() }
+function composeKey(event) { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !('ontouchstart' in window)) { event.preventDefault(); send() } }
+function onOutsideMention(event) { if (mentionOpen.value && !composerRoot.value?.contains(event.target)) mentionOpen.value = false }
+function onMentionKeydown(event) { if (mentionOpen.value && event.key === 'Escape') mentionOpen.value = false }
 const roundLabel = computed(() => { if (round.value?.completed) return t('接话结束'); const active = round.value?.agents.find(agent => ['streaming', 'tool'].includes(agent.status)); return active ? `${agentName(active.id)} · ${t(active.status === 'tool' ? '正在使用工具' : '正在回复')}` : t('准备接话') })
 const draftReplies = computed(() => (round.value?.agents || []).filter(agent => agent.draft && !projection.value?.messages?.some(message => message.role === 'assistant' && message.senderId === agent.id && message.pairId === round.value.pairId)))
 const titles = { create: '创建房间', facility: '创建设施', edit: '房间资料', member: '邀请角色', environment: '房间环境', command: '管家指令', butler: '管家设置', members: '房间里的大家', delete: '删除房间', delete_message: '删除这轮群聊' }
 const fields = computed(() => operation.value === 'create' ? [field('facilityId', 'number', { translateChoices: false, label: t('选择据点'), choices: facilities.value.map(item => ({ value: item.id, label: item.name })) }), field('name', 'text', { required: true, label: t('房间名称') }), field('description', 'long', { label: t('一句话介绍') })] : operation.value === 'member' ? [field('agentId', 'text', { translateChoices: false, label: t('选择角色'), choices: remoteState.agents.filter(item => !item.isUser && item.isEnabled !== false && !members.value.some(member => member.agentId === item.id)).map(item => ({ value: item.id, label: item.name })) })] : inferFields(form.value))
 const hasChanges = computed(() => !!operation.value && operation.value !== 'members' && JSON.stringify(form.value) !== baseline.value)
 watch(() => current.value?.id, value => emit('room-change', value || null))
-function agentName(id) { return remoteState.agents.find(item => item.id === id)?.name || id || t('角色') }
+function agentName(id) {
+  if (id === 'butler') return t('管家')
+  if (id === 'user') return t('你')
+  return remoteState.agents.find(item => item.id === id)?.name || id || t('角色')
+}
 function time(value) { return remoteDate(value, { hour: '2-digit', minute: '2-digit' }) }
 function snapshot() { return { draft: message.value, mention: mention.value, offset: Math.max(0, history.value?.scrollTop || 0), atEnd: atEnd.value, sendRequestId: draftRequestId } }
 async function persistDraft() { clearTimeout(saveTimer); if (!current.value || loadingRoom.value) return; const id = String(current.value.id), value = snapshot(); try { await writePresentation({ kind: 'room', roomId: id }, value, token); if (!disposed) storageError.value = '' } catch (failure) { if (!disposed) { storageError.value = failure.message; throw failure } } }
@@ -145,6 +191,8 @@ watch(uncertain, async (value, previous) => {
 })
 onMounted(async () => {
   document.addEventListener('visibilitychange', visibility)
+  document.addEventListener('pointerdown', onOutsideMention, true)
+  window.addEventListener('keydown', onMentionKeydown)
   await run(load)
   if (disposed) return
   try {
@@ -153,5 +201,5 @@ onMounted(async () => {
   } catch { /* 实时监听不可用时，仍通过房间快照刷新消息。 */ }
   if (!disposed) poll()
 })
-onBeforeUnmount(() => { persistDraft().catch(() => {}); disposed = true; roomVersion++; clearTimeout(timer); clearTimeout(saveTimer); if (frame != null) cancelAnimationFrame(frame); stopEvents?.(); decide?.(false); document.removeEventListener('visibilitychange', visibility) })
+onBeforeUnmount(() => { persistDraft().catch(() => {}); disposed = true; roomVersion++; clearTimeout(timer); clearTimeout(saveTimer); if (frame != null) cancelAnimationFrame(frame); stopEvents?.(); decide?.(false); document.removeEventListener('visibilitychange', visibility); document.removeEventListener('pointerdown', onOutsideMention, true); window.removeEventListener('keydown', onMentionKeydown) })
 </script>

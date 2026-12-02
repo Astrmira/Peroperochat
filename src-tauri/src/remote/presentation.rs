@@ -62,7 +62,7 @@ pub struct CharacterStyle {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all="camelCase", deny_unknown_fields)]
 pub struct AppearanceView {theme:String,palette:String,show_cg:bool,reduce_motion:bool,role_style:bool,#[serde(default="default_font_size")] font_size:u8}
-fn default_font_size()->u8 {15}
+fn default_font_size()->u8 {16}
 fn palette_valid(value:&str)->bool { ["standard","sky","night","sakura","mint","amber","crimson","silver","peach","violet","rose"].contains(&value) }
 fn color_valid(value:&str)->bool {value.len()==7 && value.starts_with('#') && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)}
 fn cg_valid(value:&str)->bool {

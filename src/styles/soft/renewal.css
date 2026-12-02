@@ -166,7 +166,7 @@
 .background-presets > button { border-radius: 13px; }
 .background-editor-footer { position: sticky; bottom: -20px; z-index: 2; padding: 12px 0; background: var(--ui-paper); box-shadow: 0 -6px 18px color-mix(in srgb, var(--ui-ink) 3%, transparent); }
 .remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.renewal-profile-strip, .renewal-home-shortcuts > button, .renewal-management-grid > button, .task-center-card) { background: var(--bg-panel-fill); }
-.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-input-line, .chat-composer-tray, .phase-group-composer) { background: var(--bg-reading-fill); }
+.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-input-line, .chat-composer-tray, .phase-compose-line, .phase-mention-popover) { background: var(--bg-reading-fill); }
 .remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.remote-navigation, .chat-room-header:not(.is-floating), .renewal-connection-bar) { background: var(--bg-shell-fill); }
 .remote-themed.remote-themed[data-ui='soft'][data-background='active'] .chat-room-header.is-floating { background: transparent; }
 

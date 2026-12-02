@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="remote-bubble-menu-root remote-themed" data-ui="soft" :data-remote-theme="theme?.mode || 'light'" :data-journal="theme?.mode || 'light'" :data-reduce-motion="theme?.reduceMotion ? 'true' : undefined" :style="theme?.style" @pointerdown.self="$emit('close')" @contextmenu.prevent="$emit('close')">
+    <div v-if="open" class="remote-bubble-menu-root remote-themed" data-ui="soft" :data-remote-theme="theme?.mode || 'light'" :data-journal="theme?.mode || 'light'" :data-reduce-motion="theme?.reduceMotion ? 'true' : undefined" :style="theme?.style" @pointerdown.self="onBackdropTap" @click.self="onBackdropTap" @contextmenu.prevent="onBackdropTap">
       <Transition name="soft-popover" appear>
         <div ref="panel" class="remote-bubble-menu" role="menu" :style="menuStyle" @click.stop>
           <button v-for="item in items" :key="item.id" type="button" role="menuitem" :class="{ 'is-danger': item.danger, 'is-active': item.active }" :disabled="item.disabled" @click="choose(item)">
@@ -28,6 +28,13 @@ const emit = defineEmits(['close', 'select'])
 const theme = inject(REMOTE_THEME, null)
 const panel = ref(null)
 const menuStyle = ref({ left: '-9999px', top: '-9999px' })
+let openedAt = 0
+
+function onBackdropTap() {
+  // 防止长按刚弹出浮窗时手指抬起瞬间误触遮罩导致立刻关闭。
+  if (Date.now() - openedAt < 220) return
+  emit('close')
+}
 
 // 按气泡或点击位置就近定位，优先贴在气泡上方并自动避让屏幕边界。
 function positionMenu() {
@@ -69,6 +76,7 @@ function onViewportChange() {
 
 watch(() => [props.open, props.anchor], async ([isOpen]) => {
   if (!isOpen) return
+  openedAt = Date.now()
   await nextTick()
   positionMenu()
 }, { flush: 'post' })
@@ -85,7 +93,7 @@ onBeforeUnmount(() => {
 .remote-bubble-menu-root {
   position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: 1200;
   background: transparent;
 }
 .remote-bubble-menu {
