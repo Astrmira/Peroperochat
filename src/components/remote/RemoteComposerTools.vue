@@ -1,25 +1,29 @@
 <template>
-  <div class="chat-composer-content">
-    <div class="chat-composer-config">
-      <RemoteModelControls compact :thread-id="threadId" :disabled="blocked || running" @changed="$emit('changed')" @capabilities="$emit('capabilities', $event)" @pending="$emit('pending')" @busy="$emit('busy', $event)" />
-      <button type="button" class="chat-context-meter" :aria-label="t('查看上下文用量')" @click="budgetOpen = true">{{ budgetLabel }}</button>
-    </div>
-    <slot />
-    <div class="chat-composer-footer">
-      <RemoteSelect compact :model-value="interactionMode || 'chat'" :label="t('对话模式')" :options="modeOptions" :disabled="modeDisabled" @update:model-value="$emit('interaction', $event)"><template #prefix><RemoteIcon :name="modeIcon" /></template></RemoteSelect>
-      <button type="button" :disabled="blocked" @click="$emit('settings')"><RemoteIcon name="tools" />{{ t('工具') }}</button>
-      <button type="button" :disabled="blocked" @click="$emit('voice')"><RemoteIcon name="audio" />{{ t('语音') }}</button>
-      <button type="button" :aria-label="t('更多输入选项')" @click="commands = true"><RemoteIcon name="more" /></button>
-      <span class="chat-composer-origin"><RemoteIcon name="shield" />infOS</span>
-    </div>
+  <div ref="root" class="chat-composer-content">
     <button v-if="recovery" type="button" class="chat-recovery-chip" @click="recoveryOpen = true"><RemoteIcon name="refresh" /><span>{{ recovery.canRestore ? t('有一段输入可以恢复') : ['saved', 'ready'].includes(recovery.state) ? t('消息修改已保存') : t('上次回复需要确认') }}</span><RemoteIcon name="arrow" /></button>
-    <RoomDrawer v-if="commands" :title="t('更多输入选项')" @close="commands = false"><div class="chat-options-grid">
-      <RemoteAction icon="plus" :disabled="blocked || running" @click="$emit('new-thread'); commands = false">{{ t('新建会话') }}</RemoteAction>
-      <RemoteAction icon="close" :disabled="!content" @click="$emit('clear'); commands = false">{{ t('清空输入') }}</RemoteAction>
-      <RemoteAction icon="folder" @click="$emit('workbench'); commands = false">{{ t('引用工作区') }}</RemoteAction>
-      <RemoteAction icon="image" @click="$emit('image-mode'); commands = false">{{ imageLabel || t('图片识别方式') }}</RemoteAction>
-      <RemoteAction icon="edit" :disabled="blocked" @click="commands = false; answerPreferencesOpen = true">{{ tr('预填充模式') }}</RemoteAction>
-    </div></RoomDrawer>
+    <Transition name="soft-popover">
+      <section v-if="trayOpen" class="chat-composer-tray" :aria-label="t('更多输入选项')">
+        <div class="chat-tray-head">
+          <RemoteModelControls compact :thread-id="threadId" :disabled="blocked || running" @changed="$emit('changed')" @capabilities="$emit('capabilities', $event)" @pending="$emit('pending')" @busy="$emit('busy', $event)" />
+          <button type="button" class="chat-context-meter" :aria-label="t('查看上下文用量')" @click="trayOpen = false; budgetOpen = true">{{ budgetLabel }}</button>
+        </div>
+        <div class="chat-tray-mode">
+          <RemoteSelect compact :model-value="interactionMode || 'chat'" :label="t('对话模式')" :options="modeOptions" :disabled="modeDisabled" @update:model-value="$emit('interaction', $event)"><template #prefix><RemoteIcon :name="modeIcon" /></template></RemoteSelect>
+          <span class="chat-composer-origin"><RemoteIcon name="shield" />infOS</span>
+        </div>
+        <div class="chat-tray-grid">
+          <button type="button" :disabled="attachDisabled" @click="pick('attach')"><RemoteIcon name="image" /><span>{{ t('图片/文件') }}</span></button>
+          <button type="button" :disabled="blocked" @click="pick('settings')"><RemoteIcon name="tools" /><span>{{ t('会话设置') }}</span></button>
+          <button type="button" @click="pick('workbench')"><RemoteIcon name="folder" /><span>{{ t('工作台') }}</span></button>
+          <button type="button" :disabled="blocked || running" @click="pick('new-thread')"><RemoteIcon name="plus" /><span>{{ t('新建会话') }}</span></button>
+          <button type="button" :disabled="blocked" @click="pick('voice')"><RemoteIcon name="mic" /><span>{{ t('语音输入') }}</span></button>
+          <button type="button" @click="pick('image-mode')"><RemoteIcon name="tuning" /><span>{{ imageLabel || t('识图方式') }}</span></button>
+          <button type="button" :disabled="blocked" @click="trayOpen = false; answerPreferencesOpen = true"><RemoteIcon name="edit" /><span>{{ tr('预填充') }}</span></button>
+          <button v-if="content" type="button" @click="pick('clear')"><RemoteIcon name="close" /><span>{{ t('清空输入') }}</span></button>
+        </div>
+      </section>
+    </Transition>
+    <slot />
     <RemoteAnswerPreferences v-if="answerPreferencesOpen" ref="answerPreferences" prefill-only @close="answerPreferencesOpen = false" @pending="$emit('pending')" />
     <RoomDrawer v-if="budgetOpen" :title="t('上下文用量')" @close="budgetOpen = false"><section class="chat-context-details">
       <template v-if="budget"><strong>{{ compact(budget.usedTokens) }}<small v-if="budget.maxInputTokens > 0"> / {{ compact(budget.maxInputTokens) }} Token</small></strong><progress v-if="budget.maxInputTokens > 0" :value="budget.usedTokens || 0" :max="budget.maxInputTokens" :aria-label="t('预计上下文占用')" /><p>{{ budget.maxInputTokens > 0 ? t('预计用量，实际使用可能略有变化。') : t('当前模型尚未设置上下文大小。') }}</p></template>
@@ -40,9 +44,11 @@ import RemoteAnswerPreferences from './RemoteAnswerPreferences.vue'
 import { t } from '../../i18n/remote'
 import { remoteClient } from '../../services/remote'
 import { currentToken, assertToken, sameToken } from '../../stores/mode'
-const props = defineProps({ threadId: String, agentId: String, content: String, blocked: Boolean, running: Boolean, modeDisabled: Boolean, interactionMode: String, imageLabel: String })
-defineEmits(['interaction', 'image-mode', 'settings', 'voice', 'new-thread', 'clear', 'workbench', 'changed', 'capabilities', 'pending', 'restore', 'busy'])
-const token = currentToken(), budget = ref(null), budgetError = ref(''), budgetOpen = ref(false), commands = ref(false), recovery = ref(null)
+
+const props = defineProps({ threadId: String, agentId: String, content: String, blocked: Boolean, attachDisabled: Boolean, running: Boolean, modeDisabled: Boolean, interactionMode: String, imageLabel: String })
+const emit = defineEmits(['attach', 'interaction', 'image-mode', 'settings', 'voice', 'new-thread', 'clear', 'workbench', 'changed', 'capabilities', 'pending', 'restore', 'busy'])
+
+const token = currentToken(), root = ref(null), budget = ref(null), budgetError = ref(''), budgetOpen = ref(false), trayOpen = ref(false), recovery = ref(null)
 const recoveryOpen = ref(false)
 const answerPreferencesOpen = ref(false), answerPreferences = ref(null)
 const tr = source => t(source, [], 'answer-preferences')
@@ -50,23 +56,57 @@ const modeOptions = computed(() => [{ value: 'minimal', label: t('极简'), desc
 const modeIcon = computed(() => props.interactionMode === 'work' ? 'code' : 'chat')
 const budgetLabel = computed(() => budget.value?.maxInputTokens > 0 ? `${compact(budget.value.usedTokens)} / ${compact(budget.value.maxInputTokens)}` : props.running ? t('生成中') : t('上下文'))
 let timer, request = 0, disposed = false
+
 function compact(value) { if (!Number.isFinite(value)) return '—'; return value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value) }
+function toggleTray() { trayOpen.value = !trayOpen.value }
+function closeTray() { trayOpen.value = false }
+function pick(event) { trayOpen.value = false; emit(event) }
+
+// 仅在打开工具面板或查看上下文详情时估算 Token，避免日常打字产生无意义的后台请求。
 async function loadBudget() {
   const serial = ++request, id = props.threadId
-  if (props.blocked || props.running || document.hidden || !id) { budget.value = null; return }
+  if (props.blocked || props.running || document.hidden || !id || (!trayOpen.value && !budgetOpen.value)) return
   try { const { data } = await remoteClient.manage({ operation: 'thread.tokens', id, params: {}, body: { agentId: props.agentId, content: props.content || '' } }, { token }); assertToken(token, 'remote'); if (!disposed && serial === request && id === props.threadId) { budget.value = data; budgetError.value = '' } }
   catch (failure) { if (!disposed && serial === request) { budget.value = null; budgetError.value = failure.message } }
 }
-function schedule(delay = 450) { request++; clearTimeout(timer); if (props.blocked || props.running) { budget.value = null; return }; timer = setTimeout(loadBudget, delay) }
+function schedule(delay = 240) { request++; clearTimeout(timer); if (props.blocked || props.running || (!trayOpen.value && !budgetOpen.value)) return; timer = setTimeout(loadBudget, delay) }
 async function loadRecovery() { if (!props.threadId || props.blocked) return; const id = props.threadId; try { const { data } = await remoteClient.regenerationRecovery(id, token); if (!disposed && id === props.threadId) recovery.value = data } catch { /* 本机恢复记录不可用时不影响普通发送。 */ } }
 const recoveryError = ref('')
 async function clearRecovery() { if (!recovery.value) return; try { assertToken(token, 'remote'); await remoteClient.discardRegeneration(recovery.value.planId, token); if (!disposed) { recovery.value = null; recoveryError.value = '' } } catch (failure) { if (!disposed) recoveryError.value = failure.message } }
 function refresh(event) { if (event?.detail && (!sameToken(event.detail.token, token) || event.detail.threadId && event.detail.threadId !== props.threadId)) return; schedule(); loadRecovery() }
-// 用量估算会带上整段草稿；连续输入时放宽等待，会话或状态变化时仍尽快刷新。
-watch(() => [props.content, props.threadId, props.blocked, props.running], (value, previous) => schedule(previous && value[0] !== previous[0] && value.slice(1).every((item, index) => item === previous[index + 1]) ? 1200 : 450), { immediate: true })
-watch(() => props.threadId, () => { recovery.value = null; loadRecovery() }, { immediate: true })
+
+function onOutsidePointer(event) {
+  if (!trayOpen.value) return
+  if (root.value?.contains(event.target)) return
+  if (event.target?.closest?.('.remote-select-popover, .reasoning-popover, .room-drawer-overlay')) return
+  trayOpen.value = false
+}
+function onKeydown(event) {
+  if (trayOpen.value && event.key === 'Escape') trayOpen.value = false
+}
+
+watch(() => [trayOpen.value, budgetOpen.value], ([tray, detail]) => { if (tray || detail) schedule(60) })
+watch(() => [props.threadId, props.blocked, props.running], () => { if (trayOpen.value || budgetOpen.value) schedule(240) })
+watch(() => props.threadId, () => { budget.value = null; recovery.value = null; trayOpen.value = false; loadRecovery() }, { immediate: true })
 watch(() => props.blocked, value => { if (!value) loadRecovery() })
-onMounted(() => { window.addEventListener('ppc:conversation-changed', refresh); window.addEventListener('ppc:thread-model-changed', refresh); window.addEventListener('ppc:answer-preferences-changed', refresh); document.addEventListener('visibilitychange', refresh) })
-onBeforeUnmount(() => { disposed = true; request++; clearTimeout(timer); window.removeEventListener('ppc:conversation-changed', refresh); window.removeEventListener('ppc:thread-model-changed', refresh); window.removeEventListener('ppc:answer-preferences-changed', refresh); document.removeEventListener('visibilitychange', refresh) })
-defineExpose({ clearRecovery, refresh: loadRecovery, prepareLeave: () => answerPreferences.value?.prepareLeave?.() })
+
+onMounted(() => {
+  window.addEventListener('ppc:conversation-changed', refresh)
+  window.addEventListener('ppc:thread-model-changed', refresh)
+  window.addEventListener('ppc:answer-preferences-changed', refresh)
+  document.addEventListener('visibilitychange', refresh)
+  document.addEventListener('pointerdown', onOutsidePointer, true)
+  window.addEventListener('keydown', onKeydown)
+})
+onBeforeUnmount(() => {
+  disposed = true; request++; clearTimeout(timer)
+  window.removeEventListener('ppc:conversation-changed', refresh)
+  window.removeEventListener('ppc:thread-model-changed', refresh)
+  window.removeEventListener('ppc:answer-preferences-changed', refresh)
+  document.removeEventListener('visibilitychange', refresh)
+  document.removeEventListener('pointerdown', onOutsidePointer, true)
+  window.removeEventListener('keydown', onKeydown)
+})
+
+defineExpose({ trayOpen, toggleTray, closeTray, clearRecovery, refresh: loadRecovery, prepareLeave: () => answerPreferences.value?.prepareLeave?.() })
 </script>

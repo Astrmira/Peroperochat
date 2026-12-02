@@ -1,13 +1,7 @@
 <template>
   <main class="remote-workspace remote-themed" data-ui="soft" :class="{ 'is-chat-room': tab === 'chat' || tab === 'conversations' && conversationHub?.roomId }" :data-background="background.active ? 'active' : undefined" :data-keyboard-open="keyboardOpen" :data-remote-theme="theme.mode" :data-journal="theme.mode" :data-decoration="theme.decoration" :data-bubble="theme.bubble" :data-reduce-motion="theme.reduceMotion" :style="[viewportStyle, theme.style]" :inert="drawer || detail || resource ? true : undefined">
     <AppBackgroundLayer :background="background" />
-    <header v-if="tab === 'chat'" class="chat-room-header">
-      <button type="button" class="chat-header-back" :aria-label="t('返回上一页')" @click="returnFromChat"><RoomIcon name="back" /></button>
-      <button type="button" class="chat-header-avatar" :aria-label="t('{0}资料', [agent?.name || t('角色')])" @click="drawer = 'character'"><RemoteAvatar :id="agent?.id" :label="agent?.name" /></button>
-      <div class="chat-header-heading"><button type="button" class="chat-header-name" :aria-label="t('选择角色与会话')" @click="showThreads"><span>{{ agent?.name || t('选择会话') }}</span><RoomIcon v-if="theme.decoration !== 'none'" name="bow" /></button><button type="button" class="chat-header-topic" @click="showThreads"><i :data-online="online" /><span>{{ selection?.title || t('选一段对话，接着聊') }}</span><RoomIcon name="down" /></button></div>
-      <button type="button" class="chat-header-more" :aria-label="t('当前会话操作')" @click="drawer = 'actions'"><RoomIcon name="more" /></button>
-    </header>
-    <header v-else-if="!['home', 'conversations'].includes(tab)" class="remote-header phase-global-header renewal-connection-bar">
+    <header v-if="!['home', 'conversations', 'chat'].includes(tab)" class="remote-header phase-global-header renewal-connection-bar">
       <button v-if="tab === 'inbox'" class="room-icon-button" :aria-label="t('返回')" @click="returnToPage(inboxReturnPage)"><RoomIcon name="back" /></button>
       <button class="renewal-connection-label" @click="drawer = 'connections'"><i :data-online="online" /><span>{{ profile?.displayName || 'infOS' }}</span><small v-if="!online">{{ t('暂时离线') }}</small><RoomIcon name="down" /></button>
       <button v-if="tab !== 'inbox'" class="room-icon-button remote-inbox-button" :aria-label="inboxCount ? t('通知与待处理事项，{0} 项', [inboxCount]) : t('通知与待处理事项')" @click="changeTab('inbox')"><RoomIcon name="bell" /><i v-if="inboxCount">{{ inboxCount > 99 ? '99+' : inboxCount }}</i></button>
@@ -24,6 +18,17 @@
     <Transition name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage"><section v-show="tab === 'chat'" class="remote-conversation workspace-page" data-page="chat" :inert="tab !== 'chat' ? true : undefined">
       <div v-if="selection && isCached && !online" class="remote-cache-note">{{ t('离线中，先看看上次的对话。') }}</div>
       <div ref="chatStage" class="chat-stage">
+      <header class="chat-room-header is-floating">
+        <button type="button" class="chat-float-circle" :aria-label="t('会话与导航')" @click="showThreads"><RoomIcon name="menu" /></button>
+        <button type="button" class="chat-float-avatar-btn" :aria-label="t('{0}与当前会话', [agent?.name || t('角色')])" @click="drawer = 'avatar-hub'">
+          <span class="chat-float-avatar-ring"><RemoteAvatar :id="agent?.id" :label="agent?.name" /><i class="chat-float-status-dot" :data-online="online" /></span>
+          <span class="chat-float-name">{{ agent?.name || t('选择会话') }}</span>
+        </button>
+        <div class="chat-float-capsule">
+          <button type="button" class="chat-float-action" :aria-label="inboxCount ? t('通知与待处理事项，{0} 项', [inboxCount]) : t('通知与待处理事项')" @click="changeTab('inbox')"><RoomIcon name="bell" /><i v-if="inboxCount" /></button>
+          <button type="button" class="chat-float-action" :aria-label="t('当前会话操作')" @click="drawer = 'actions'"><RoomIcon name="more" /></button>
+        </div>
+      </header>
       <div ref="transcript" class="remote-transcript" :aria-label="t('会话消息')" @scroll.passive="onScroll" @click="openLink">
         <div v-if="!selection" class="remote-chat-empty"><span class="remote-empty-emblem"><RoomIcon name="chat" /></span><span class="remote-eyebrow">{{ t('从这里，继续陪伴') }}</span><h1>{{ remoteState.agents.length ? t('选一条对话，接着聊吧') : t('正在等你的伙伴上线') }}</h1><p>{{ t('这里的对话、记忆与任务，保存在你连接的 infOS 中。') }}</p><button class="room-primary-button" @click="showThreads">{{ t('选择会话') }}</button><button class="room-text-button" @click="drawer = 'connections'">{{ t('管理连接') }}</button></div>
         <template v-else>
@@ -33,15 +38,13 @@
           <p v-else-if="!rows.length" class="room-empty">{{ t('对话从这一句开始。') }}</p>
           <template v-for="(row, index) in rows" :key="row.key || row.surface.surfaceId">
             <div v-if="row.timestamp && (!index || dayKey(row.timestamp) !== dayKey(rows[index - 1].timestamp))" class="chat-date-divider"><span>{{ dayLabel(row.timestamp) }}</span></div>
-            <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-outgoing': !!row.outgoing, 'is-panel': !row.surface.messageId && row.surface.state !== 'open' }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''">
-              <div v-if="row.role !== 'user'" class="chat-speaker"><RemoteAvatar :id="row.surface.principalId || agent?.id" :label="agent?.name" /><span>{{ agent?.name || t('角色') }}</span><RoomIcon v-if="theme.decoration !== 'none'" name="bow" /><time v-if="row.timestamp">{{ messageTime(row.timestamp) }}</time><button v-if="row.message && row.surface.state !== 'open'" type="button" :title="t('消息操作')" :aria-label="t('消息操作')" :disabled="!online" @click="openMessageAction(row.message)"><RoomIcon name="more" /></button></div>
-              <RemoteSurface :surface="row.surface" :started-at="waitingStart" :disabled="!online" @resource="openResource" @updated="refreshConversation" @resize="contentResized" />
-              <footer v-if="row.role === 'user'" class="chat-user-meta"><RemoteUserAvatar v-if="row.owner" class="chat-owner-avatar" /><span>{{ row.owner ? t('你') : row.message?.senderName || row.message?.name || t('用户') }}</span><time v-if="row.timestamp">{{ messageTime(row.timestamp) }}</time><span v-if="row.outgoing" role="status">{{ t(({ sending: '发送中…', accepted: '已送达', unknown: '发送状态同步中' })[row.outgoing.state] || '发送失败') }}</span><template v-if="row.message && !row.outgoing"><button type="button" :class="{ 'is-copied': copiedMessage === row.surface.surfaceId }" :title="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制正文')" :aria-label="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制正文')" @click="copyReply(row)"><RoomIcon :name="copiedMessage === row.surface.surfaceId ? 'check' : 'copy'" /></button><button type="button" :title="t('编辑消息')" :aria-label="t('编辑消息')" :disabled="!online || busy || quickActionBusy" @click="openMessageAction(row.message, 'edit')"><RoomIcon name="edit" /></button><button type="button" class="is-danger-action" :title="t('撤回此轮')" :aria-label="t('撤回此轮')" :disabled="!online || busy || quickActionBusy" @click="quickRewind(row.message)"><RoomIcon name="trash" /></button><button type="button" :title="t('更多消息操作')" :aria-label="t('编辑或回滚这条消息')" :disabled="!online" @click="openMessageAction(row.message)"><RoomIcon name="more" /></button></template></footer>
-              <footer v-else-if="row.message && row.surface.state !== 'open'" class="chat-reply-actions"><RemoteSpeechButton v-if="row.message.spokenReply?.trim()" :id="`reply:${row.surface.surfaceId}`" :text="row.message.spokenReply" :agent-id="row.surface.principalId || agent?.id" :disabled="!online" @pending="showManagementPending" /><button type="button" :class="{ 'is-copied': copiedMessage === row.surface.surfaceId }" :title="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制回复')" :aria-label="copiedMessage === row.surface.surfaceId ? t('已复制') : t('复制回复')" @click="copyReply(row)"><RoomIcon :name="copiedMessage === row.surface.surfaceId ? 'check' : 'copy'" /></button><button type="button" class="is-regenerate-action" :title="t('重新生成')" :aria-label="t('重新生成')" :disabled="!online || busy || quickActionBusy" @click="quickRegenerate(row.message)"><RoomIcon name="refresh" /></button><button type="button" :title="t('编辑消息')" :aria-label="t('编辑消息')" :disabled="!online || busy || quickActionBusy" @click="openMessageAction(row.message, 'edit')"><RoomIcon name="edit" /></button><button type="button" class="is-danger-action" :title="t('撤回此轮')" :aria-label="t('撤回此轮')" :disabled="!online || busy || quickActionBusy" @click="quickRewind(row.message)"><RoomIcon name="trash" /></button></footer>
+            <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-outgoing': !!row.outgoing, 'is-panel': !row.surface.messageId && row.surface.state !== 'open', 'is-pressing': pressingSurfaceId === row.surface.surfaceId, 'is-menu-target': bubbleMenu.open && bubbleMenu.row?.surface?.surfaceId === row.surface.surfaceId }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''" @pointerdown="onBubblePointerDown($event, row)" @pointermove="onBubblePointerMove($event)" @pointerup="clearBubblePress" @pointercancel="clearBubblePress" @contextmenu="onBubbleContextMenu($event, row)" @click.capture="onBubbleClickCapture($event)">
+              <RemoteSurface :surface="row.surface" :minimal="true" :started-at="waitingStart" :disabled="!online" @resource="openResource" @updated="refreshConversation" @resize="contentResized" />
+              <div v-if="row.role === 'user' && row.outgoing" class="chat-outgoing-state" role="status">{{ t(({ sending: '发送中…', accepted: '已送达', unknown: '发送状态同步中' })[row.outgoing.state] || '发送失败') }}</div>
             </article>
           </template>
 
-          <div v-if="busy && !rows.some(row => row.surface.state === 'open' && row.surface.nodes.some(node => node.kind === 'status' || node.kind === 'markdown' && node.props.source))" class="remote-execution-status" role="status"><span class="remote-status-dot" /><span>{{ t('正在等待回复…', [], 'execution') }}</span><ElapsedTime :started-at="waitingStart" :prefix="t('已等待', [], 'execution')" /></div>
+          <div v-if="busy && !rows.some(row => row.surface.state === 'open')" class="remote-execution-status" role="status"><span class="remote-status-dot" /><span>{{ t('正在等待回复…', [], 'execution') }}</span><ElapsedTime :started-at="waitingStart" :prefix="t('已等待', [], 'execution')" /></div>
           <div v-if="pendingForThread.length" class="remote-pending-summary"><RoomIcon name="help" /><span>{{ t('有 {0} 条消息正在同步发送状态', [pendingForThread.length]) }}</span><button @click="pending = pendingForThread[0]; drawer = 'pending'">{{ t('查看') }}</button></div>
         </template>
       </div>
@@ -50,10 +53,10 @@
       <div v-if="selection" ref="composerDock" class="chat-composer-dock">
       <RemoteQueue v-if="queueReady" ref="queuePanel" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :visible="tab === 'chat'" @updated="refreshConversation" @pending="showManagementPending" />
       <form class="chat-composer" @submit.prevent="send">
-        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
+        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :attach-disabled="!online || !verified || uploading || attachments.length >= 5" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @attach="fileInput?.click()" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
         <div v-if="workspaceContext" class="remote-draft-attachments"><span><RoomIcon name="files" />{{ t('工作台') }} · {{ workspaceContextLabel }}<button type="button" :aria-label="t('移除工作台引用')" @click="workspaceContext = null; draftChanged()"><RoomIcon name="close" /></button></span></div>
         <div v-if="attachments.length" class="remote-draft-attachments"><span v-for="(file, index) in attachments" :key="file.id"><RoomIcon name="document" />{{ file.name }}<button type="button" :aria-label="t('移除附件 {0}', [file.name])" @click="attachments.splice(index, 1); draftChanged()"><RoomIcon name="close" /></button></span></div>
-        <div class="chat-input-line"><button type="button" class="room-icon-button" :disabled="!online || !verified || uploading || attachments.length >= 5" :aria-label="t('选择图片或文件')" @click="fileInput?.click()"><RoomIcon name="plus" /></button><textarea ref="composer" v-model="draft" :disabled="!sessionReady" rows="1" maxlength="131072" :placeholder="t('和 {0} 接着聊…', [agent?.name || t('伙伴')])" @input="draftChanged" @keydown="composeKey" /><button v-if="busy" type="button" class="chat-send" :aria-label="t('停止远程回复')" :disabled="stopping || !online || sending?.phase === 'preparing'" @click="stop"><RoomIcon name="stop" /></button><button type="submit" class="chat-send" :disabled="!canSend" :aria-label="busy ? t('加入消息队列') : t('发送消息')"><RoomIcon name="send" /></button></div>
+        <div class="chat-input-line"><button type="button" class="chat-pill-action chat-pill-plus" :class="{ 'is-open': composerTools?.trayOpen }" :aria-expanded="!!composerTools?.trayOpen" :aria-label="t('更多工具与附件')" @click="composerTools?.toggleTray()"><RoomIcon name="plus" /></button><textarea ref="composer" v-model="draft" :disabled="!sessionReady" rows="1" maxlength="131072" :placeholder="t('消息')" @focus="composerTools?.closeTray()" @input="draftChanged" @keydown="composeKey" /><button v-if="busy" type="button" class="chat-send is-stop" :aria-label="t('停止远程回复')" :disabled="stopping || !online || sending?.phase === 'preparing'" @click="stop"><RoomIcon name="stop" /></button><button v-if="canSend" type="submit" class="chat-send" :disabled="!canSend" :aria-label="busy ? t('加入消息队列') : t('发送消息')"><RoomIcon name="send" /></button><button v-else-if="!busy" type="button" class="chat-pill-action chat-pill-voice" :disabled="!online || !verified || uploading || !!sending" :aria-label="t('语音输入')" @click="drawer = 'voice-input'"><RoomIcon name="mic" /></button></div>
         <p v-if="uploading" class="chat-input-status" role="status">{{ t('附件上传中…') }}</p>
         <p v-else-if="!online || (!verified && !loading) || agent?.isEnabled === false" class="chat-input-status" role="status">{{ !online ? t('暂时离线，草稿会保留。') : agent?.isEnabled === false ? t('角色已停用，仍可阅读对话。') : t('对话尚未连上，暂时不能发送。') }}<button v-if="online && !verified && agent?.isEnabled !== false" type="button" @click="verifySelected">{{ t('重新连接') }}</button></p>
         </RemoteComposerTools>
@@ -86,6 +89,36 @@
         <details class="task-detail-section"><summary>{{ taskText('更多设置') }}</summary><label class="remote-field">{{ taskText('优先级') }}<input v-model.number="taskPriority" type="number" min="1" max="10" :disabled="dispatching || dispatchUnknown" /></label><label class="remote-field">{{ taskText('截止时间') }}<input v-model="taskDeadline" type="datetime-local" :disabled="dispatching || dispatchUnknown" /></label><label class="remote-field">{{ taskText('中断后') }}<RemoteSelect v-model="taskRecovery" :label="taskText('中断后')" :disabled="dispatching || dispatchUnknown" :options="[{ value: 'confirm', label: taskText('先确认，再继续') }, { value: 'read_only', label: taskText('仅查询与读取，可自动继续') }]" /></label></details>
         <button class="room-primary-button" :disabled="!online || dispatching || dispatchUnknown || !taskAgentId || !taskInstruction.trim() || taskCompletion === 'send_to_chat' && selection?.agentId !== taskAgentId">{{ taskText(dispatching ? '正在提交…' : '提交任务') }}</button>
       </form>
+    </RoomDrawer>
+
+    <RoomDrawer v-if="drawer === 'avatar-hub'" :title="agent?.name || t('角色')" :subtitle="selection?.title || t('当前会话')" :tone="tone" @close="drawer = null">
+      <div class="chat-avatar-hub-head">
+        <RemoteAvatar :id="agent?.id" :label="agent?.name" />
+        <div>
+          <strong>{{ agent?.name || t('伙伴') }}</strong>
+          <small><i :data-online="online" />{{ online ? (characterState?.vibe || characterState?.mood || profile?.displayName || 'infOS') : t('暂时离线') }}</small>
+        </div>
+      </div>
+      <div class="conversation-actions">
+        <button @click="drawer = null; showThreads()"><RoomIcon name="chat" /><span>{{ t('切换角色与会话') }}</span><RoomIcon name="next" /></button>
+        <button :disabled="!online || creating" @click="drawer = null; quickNewConversation()"><RoomIcon name="plus" /><span>{{ t('新建会话') }}</span><RoomIcon name="next" /></button>
+        <button @click="drawer = 'character'"><RoomIcon name="profile" /><span>{{ t('角色资料与立绘') }}</span><RoomIcon name="next" /></button>
+        <button :disabled="!selection || !online" @click="drawer = 'thread-settings'"><RoomIcon name="settings" /><span>{{ t('会话设置') }}</span><RoomIcon name="next" /></button>
+        <button @click="drawer = 'appearance'"><RoomIcon name="theme" /><span>{{ t('显示偏好与外观') }}</span><RoomIcon name="next" /></button>
+        <button @click="drawer = 'connections'"><RoomIcon name="connection" /><span>{{ t('连接管理') }}</span><RoomIcon name="next" /></button>
+        <button @click="drawer = null; changeTab('home')"><RoomIcon name="home" /><span>{{ t('工作区首页') }}</span><RoomIcon name="next" /></button>
+      </div>
+    </RoomDrawer>
+
+    <RoomDrawer v-if="drawer === 'message-detail' && detailRow" :title="t('消息详情')" :subtitle="`${detailRow.role === 'user' ? t('你') : (agent?.name || t('角色'))}${detailRow.timestamp ? ` · ${messageTime(detailRow.timestamp)}` : ''}`" :tone="tone" @close="drawer = null; detailSurfaceId = null">
+      <div v-if="hasProcessTrace(detailRow)" class="chat-detail-process">
+        <RemoteSurface :surface="detailRow.surface" :process-only="true" :disabled="!online" @resource="openResource" @updated="refreshConversation" />
+      </div>
+      <p v-else class="remote-help">{{ t('这条消息没有额外的思考过程或工具调用记录。') }}</p>
+      <div class="remote-purpose-actions">
+        <button type="button" class="room-secondary-button" @click="copyReply(detailRow)"><RoomIcon :name="copiedMessage === detailRow.surface.surfaceId ? 'check' : 'copy'" />{{ copiedMessage === detailRow.surface.surfaceId ? t('已复制') : t('复制正文') }}</button>
+        <button v-if="detailRow.message && !detailRow.outgoing && detailRow.surface.state !== 'open'" type="button" class="room-text-button" :disabled="!online" @click="const msg = detailRow.message; detailSurfaceId = null; openMessageAction(msg)"><RoomIcon name="more" />{{ t('更多操作') }}</button>
+      </div>
     </RoomDrawer>
 
     <RoomDrawer v-if="drawer === 'character'" :title="agent?.name || t('角色')" :subtitle="t('来自 infOS 的伙伴')" :tone="tone" @close="drawer = null"><RemoteCharacter :agent="agent" :state="characterState" :image="cg" @collapse="drawer = null" /><p>{{ agent?.description || t('选择会话后，可以查看角色信息。') }}</p><dl class="remote-metadata"><template v-for="(value, key) in agent?.publicProfile || {}" :key="key"><dt>{{ profileLabels[key] ? t(profileLabels[key]) : key }}</dt><dd>{{ value }}</dd></template><template v-if="characterState?.mood"><dt>{{ t('心情') }}</dt><dd>{{ characterState.mood }}</dd></template><template v-if="characterState?.mind"><dt>{{ t('此刻的想法') }}</dt><dd>{{ characterState.mind }}</dd></template></dl><button class="room-secondary-button" @click="drawer = 'art'"><RoomIcon name="expand" />{{ t('查看角色立绘') }}</button><button class="room-primary-button" @click="drawer = 'appearance'">{{ t('显示偏好与角色外观') }}</button></RoomDrawer>
@@ -131,6 +164,7 @@
     <RemoteThreadSettings v-if="drawer === 'thread-settings' && selection" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" @close="drawer = null" @pending="showManagementPending" />
     <RemoteMessageActions v-if="(drawer === 'message' || drawer === 'rewind') && selection" :key="`${selection.threadId}:${messageAction?.messageId || 'all'}:${messageActionView}:${messageActionPlanId || ''}`" :thread-id="selection.threadId" :agent-id="selection.agentId" :blocked="busy || !online" :message="drawer === 'rewind' ? null : messageAction" :can-fork="selectedThread.canFork === true" :thread-kind="selectedThread.threadKind || ''" :initial-view="messageActionView" :initial-preview="messageActionPreview" :initial-plan-id="messageActionPlanId" @forked="openForkedThread" @close="closeMessageAction" @updated="conversationUpdated" @pending="showManagementPending" />
     <RemoteVoiceInput v-if="drawer === 'voice-input' && selection" :key="selection.threadId" :blocked="!online || !verified" @close="drawer = null" @transcript="applyTranscript" @pending="showManagementPending" @configure="drawer = null; openManagement('voice')" />
+    <RemoteBubbleMenu :open="bubbleMenu.open" :anchor="bubbleMenu.anchor" :items="bubbleMenuItems" @close="closeBubbleMenu" @select="handleBubbleMenuSelect" />
     <RemoteDetail @detail="detail = $event" ref="detailPanel" v-if="detail" :key="JSON.stringify(detail.query)" :detail="detail" @close="detail = null" @resource="openResource" @thread="fromReference" @pending="showManagementPending" />
     <RemoteResource v-if="resource" :key="JSON.stringify(resource)" :resource="resourceInput" :name="resource.name" @close="resource = null" @resource="openResource" />
   </main>
@@ -147,9 +181,8 @@ import { open as openExternal } from '@tauri-apps/plugin-shell'
 import RoomIcon from '../components/remote/RemoteIcon.vue'
 import RoomDrawer from '../components/companion/RoomDrawer.vue'
 import RemoteAvatar from '../components/remote/RemoteAvatar.vue'
-import RemoteUserAvatar from '../components/remote/RemoteUserAvatar.vue'
-import RemoteSpeechButton from '../components/remote/RemoteSpeechButton.vue'
-import { stopRemoteSpeech } from '../services/remoteSpeech'
+import RemoteBubbleMenu from '../components/remote/RemoteBubbleMenu.vue'
+import { remoteSpeech, startRemoteSpeech, stopRemoteSpeech, replayRemoteSpeech } from '../services/remoteSpeech'
 import { isLocalOwnerMessage } from '../utils/userAvatarCrop'
 import { quietlyRefreshRemoteUserAvatar } from '../services/remoteUserAvatar'
 import RemoteCharacter from '../components/remote/RemoteCharacter.vue'
@@ -199,6 +232,10 @@ const librarySource = ref('files')
 const managementCategory = ref(null)
 const managementSection = ref(null), messageAction = ref(null), manager = ref(null)
 const messageActionView = ref('menu'), messageActionPreview = ref(null), messageActionPlanId = ref(null), quickActionBusy = ref(false)
+const detailSurfaceId = ref(null), pressingSurfaceId = ref(null)
+const detailRow = computed(() => detailSurfaceId.value ? rows.value.find(item => item.surface.surfaceId === detailSurfaceId.value) || null : null)
+const bubbleMenu = reactive({ open: false, row: null, anchor: null })
+let longPressTimer = null, longPressOrigin = null, suppressNextBubbleClick = false, autoEnterTried = false
 const imageMode = ref('auto')
 const inputCapabilities = ref(null), composerTools = ref(null), controlsBusy = ref(false)
 const workspaceContext = ref(null)
@@ -403,9 +440,122 @@ async function dispatchTask() {
 function messageTime(value) { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) }
 function dayKey(value) { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` }
 function dayLabel(value) { if (!dayKey(value)) return ''; const date = new Date(value), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1); return dayKey(date) === dayKey(today) ? t('今天') : dayKey(date) === dayKey(yesterday) ? t('昨天') : date.toLocaleDateString([], { ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}), month: 'long', day: 'numeric' }) }
+function rowCopyText(row) {
+  if (row?.message?.content) return row.message.content
+  return (row?.surface?.nodes || []).filter(node => node.kind === 'markdown' && node.props?.source).map(node => node.props.source).join('\n\n')
+}
 async function copyReply(row) {
-  try { await navigator.clipboard.writeText(row.message.content || ''); guard(); copiedMessage.value = row.surface.surfaceId; clearTimeout(copyTimer); copyTimer = setTimeout(() => { copiedMessage.value = null }, 1800) }
+  try { await navigator.clipboard.writeText(rowCopyText(row) || ''); guard(); copiedMessage.value = row.surface.surfaceId; clearTimeout(copyTimer); copyTimer = setTimeout(() => { copiedMessage.value = null }, 1800) }
   catch { if (!disposed) error.value = '没能复制，可以长按文字选择。' }
+}
+const processNodeKinds = new Set(['native-reasoning', 'thinking', 'tool-call', 'tool-result', 'model-retry'])
+function hasProcessTrace(row) { return !!(row?.surface?.nodes || []).some(node => processNodeKinds.has(node.kind)) }
+function speechIdFor(row) { return `reply:${row?.surface?.surfaceId || ''}` }
+function isSpeakingRow(row) { return !!row && remoteSpeech.id === speechIdFor(row) && ['loading', 'playing'].includes(remoteSpeech.status) }
+const bubbleMenuItems = computed(() => {
+  const row = bubbleMenu.row
+  if (!row) return []
+  const items = []
+  const settled = !!row.message && !row.outgoing && row.surface.state !== 'open'
+  if (rowCopyText(row).trim()) {
+    const copied = copiedMessage.value === row.surface.surfaceId
+    items.push({ id: 'copy', label: copied ? t('已复制') : t('复制'), icon: copied ? 'check' : 'copy' })
+  }
+  if (row.role !== 'user' || hasProcessTrace(row)) {
+    items.push({ id: 'detail', label: t('查看详情'), icon: hasProcessTrace(row) ? 'thought' : 'detail' })
+  }
+  if (row.role !== 'user' && row.message?.spokenReply?.trim()) {
+    const speaking = isSpeakingRow(row)
+    items.push({ id: 'speech', label: speaking ? t('停止朗读') : t('朗读'), icon: speaking ? 'stop' : 'audio', disabled: !online.value, active: speaking })
+  }
+  if (row.role !== 'user' && settled) {
+    items.push({ id: 'regenerate', label: t('重新生成'), icon: 'refresh', disabled: !online.value || busy.value || quickActionBusy.value })
+  }
+  if (settled) {
+    items.push({ id: 'edit', label: t('编辑'), icon: 'edit', disabled: !online.value || busy.value || quickActionBusy.value })
+    items.push({ id: 'rewind', label: t('撤回'), icon: 'trash', danger: true, disabled: !online.value || busy.value || quickActionBusy.value })
+    items.push({ id: 'more', label: t('更多'), icon: 'more', disabled: !online.value })
+  }
+  return items
+})
+function clearBubblePress() {
+  clearTimeout(longPressTimer)
+  longPressTimer = null
+  longPressOrigin = null
+  pressingSurfaceId.value = null
+}
+function openBubbleMenuFor(row, anchor) {
+  bubbleMenu.row = row
+  bubbleMenu.anchor = anchor
+  bubbleMenu.open = true
+}
+function closeBubbleMenu() {
+  bubbleMenu.open = false
+  bubbleMenu.row = null
+  bubbleMenu.anchor = null
+}
+function bubbleRectFromEvent(event) {
+  const target = event.currentTarget?.querySelector?.('.remote-rich-text, .remote-surface') || event.currentTarget
+  return target?.getBoundingClientRect ? target.getBoundingClientRect() : null
+}
+function onBubblePointerDown(event, row) {
+  if (event.button && event.button !== 0) return
+  if (event.target?.closest?.('button, a, input, textarea, select, summary, audio, video, .remote-file-card, .remote-input-card')) return
+  clearBubblePress()
+  const rect = bubbleRectFromEvent(event)
+  longPressOrigin = { x: event.clientX, y: event.clientY }
+  pressingSurfaceId.value = row.surface.surfaceId
+  longPressTimer = setTimeout(() => {
+    longPressTimer = null
+    pressingSurfaceId.value = null
+    suppressNextBubbleClick = true
+    setTimeout(() => { suppressNextBubbleClick = false }, 400)
+    if (navigator.vibrate) try { navigator.vibrate(10) } catch { /* 忽略不支持震动的环境。 */ }
+    openBubbleMenuFor(row, { x: longPressOrigin?.x ?? event.clientX, y: longPressOrigin?.y ?? event.clientY, rect })
+  }, 380)
+}
+function onBubblePointerMove(event) {
+  if (!longPressTimer || !longPressOrigin) return
+  if (Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y) > 10) clearBubblePress()
+}
+function onBubbleContextMenu(event, row) {
+  if (event.target?.closest?.('input, textarea, select')) return
+  // 桌面端已选中局部文字时保留浏览器原生右键菜单，未选文字时弹出快捷操作浮窗。
+  if (window.getSelection?.()?.toString()?.trim()) return
+  event.preventDefault()
+  clearBubblePress()
+  openBubbleMenuFor(row, { x: event.clientX, y: event.clientY, rect: bubbleRectFromEvent(event) })
+}
+function onBubbleClickCapture(event) {
+  if (!suppressNextBubbleClick) return
+  suppressNextBubbleClick = false
+  event.preventDefault()
+  event.stopPropagation()
+}
+async function toggleBubbleSpeech(row) {
+  if (!online.value || !row?.message?.spokenReply?.trim()) return
+  const id = speechIdFor(row)
+  if (isSpeakingRow(row)) { stopRemoteSpeech(id); return }
+  try {
+    if (remoteSpeech.id === id && remoteSpeech.status === 'ready') await replayRemoteSpeech()
+    else await startRemoteSpeech({ text: row.message.spokenReply, agentId: row.surface.principalId || agent.value?.id }, id)
+  } catch (failure) {
+    if (['CANCELLED', 'MODE_INACTIVE'].includes(failure.code)) return
+    if (!disposed) error.value = failure.message || t('语音朗读暂时不可用。')
+    if (failure.outcome === 'unknown') { await refreshRemotePendingRequests().catch(() => {}); showManagementPending() }
+  }
+}
+function handleBubbleMenuSelect(actionId) {
+  const row = bubbleMenu.row
+  closeBubbleMenu()
+  if (!row) return
+  if (actionId === 'copy') copyReply(row)
+  else if (actionId === 'detail') { detailSurfaceId.value = row.surface.surfaceId; drawer.value = 'message-detail' }
+  else if (actionId === 'speech') toggleBubbleSpeech(row)
+  else if (actionId === 'regenerate' && row.message) quickRegenerate(row.message)
+  else if (actionId === 'edit' && row.message) openMessageAction(row.message, 'edit')
+  else if (actionId === 'rewind' && row.message) quickRewind(row.message)
+  else if (actionId === 'more' && row.message) openMessageAction(row.message)
 }
 function query(cursor = null) { return { kind: 'conversation', id: selection.value.threadId, pageSize: remoteConversationPageSize, beforeCursor: cursor } }
 function sessionScope(item = selection.value) { return { kind: 'session', agentId: item.agentId, threadId: item.threadId } }
@@ -439,7 +589,7 @@ async function prepareModeSwitch() {
 function persistLater() { clearTimeout(draftTimer); draftTimer = setTimeout(() => persistCurrent().catch(() => {}), 280) }
 function retryPersist() { if (remoteUnavailableThreads.has(selection.value?.threadId)) { retirementError.value = null; leaveUnavailableConversation() } else persistCurrent().catch(() => {}) }
 function draftChanged() { reading.editId = crypto.randomUUID(); reading.sendRequestId = null; persistLater(); resizeComposer() }
-function onScroll() { if (suppressScroll) return; readingVersion++; captureReading(); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => persistCurrent().catch(() => {}), 450) }
+function onScroll() { if (bubbleMenu.open) closeBubbleMenu(); if (suppressScroll) return; readingVersion++; captureReading(); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => persistCurrent().catch(() => {}), 450) }
 
 async function restoreScroll(saved = reading) {
   const request = version, restore = ++scrollRestore
@@ -1107,14 +1257,36 @@ async function verifySelected() {
     }
   }
 }
-watch(() => remoteState.ready, ready => { if (ready) warmInbox(); if (ready && selection.value) verifySelected(); if (ready && tab.value === 'conversations' && !pickerAgent.value) prepareSingleList() })
+async function autoEnterDefaultConversation(request) {
+  if (autoEnterTried || selection.value || disposed) return false
+  const intent = navigationVersion
+  try {
+    if (remoteState.initializing) { await initializeRemote(); guard(request) }
+    const defaultAgentId = remoteState.activeAgentId || remoteState.agents.find(item => !item.isUser && item.isEnabled !== false)?.id || remoteState.agents[0]?.id || null
+    if (!online.value || !defaultAgentId || intent !== navigationVersion || navigationPending.value || autoEnterTried) return false
+    autoEnterTried = true
+    const result = await performRemote({ kind: 'latest_thread', agentId: defaultAgentId })
+    guard(request)
+    if (!result?.thread?.id || intent !== navigationVersion || navigationPending.value) return false
+    await selectConversation({ threadId: result.thread.id, agentId: result.thread.agentId || defaultAgentId, title: result.thread.title || t('继续对话') })
+    return true
+  } catch {
+    return false
+  }
+}
+watch(() => remoteState.ready, ready => {
+  if (ready) warmInbox()
+  if (ready && selection.value) verifySelected()
+  else if (ready && !selection.value && tab.value === 'home' && !autoEnterTried) autoEnterDefaultConversation(version)
+  if (ready && tab.value === 'conversations' && !pickerAgent.value) prepareSingleList()
+})
 watch([() => selection.value?.threadId, tab, verified], ([id, page, confirmed]) => focusRemoteThread(confirmed && ['chat', 'home'].includes(page) ? id : null), { immediate: true, flush: 'sync' })
 watch([() => remoteUnavailableThreads.has(selection.value?.threadId), tab, uploading, mutating, changingInteraction, dispatching, sending, () => queuePanel.value?.busy, navigationPending, retirementError], ([missing, page]) => {
   if (!missing || !['chat', 'home'].includes(page)) return
   verified.value = false
   if (!navigationPending.value && retirementError.value !== selection.value?.threadId && !uploading.value && !mutating.value && !changingInteraction.value && !dispatching.value && !sending.value && !queuePanel.value?.busy) leaveUnavailableConversation()
 })
-watch(tab, () => nextTick(resizeComposer))
+watch(tab, () => { closeBubbleMenu(); nextTick(resizeComposer) })
 watch([tab, drawer, () => selection.value?.threadId], () => { error.value = '' })
 watch(() => route.query.workspace, value => {
   if (routingReady && !approvedNavigations && value !== tab.value) changeTab(typeof value === 'string' ? value : 'home', { fromHistory: true })
@@ -1129,6 +1301,7 @@ onMounted(async () => {
   removeNavigationGuard = router.beforeEach(async () => {
     if (!routingReady || approvedNavigations) return true
     if (retiringSelection) return false
+    if (bubbleMenu.open) { closeBubbleMenu(); return false }
     const panels = [...document.querySelectorAll('.room-drawer-panel')].filter(panel => panel.getClientRects().length)
     if (drawer.value || detail.value || resource.value || panels.length) {
       panels.at(-1)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
@@ -1145,18 +1318,26 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('online', resume); window.addEventListener('focus', resume); window.addEventListener('pageshow', resume); window.addEventListener('pagehide', saveOnHide)
   const request = version
+  const intent = navigationVersion
   try {
     const [profiles, home] = await Promise.all([remoteConnections.list(), readPresentation({ kind: 'home' }, token), restoreTheme()])
     assertToken(token, 'remote'); if (disposed) return
     profile.value = profiles.find(item => item.id === token.target.profileId)
     guard(request)
-    if (home) await selectConversation(home); else { tab.value = 'home'; pickerAgent.value = remoteState.activeAgentId || remoteState.agents[0]?.id || null; await loadCharacterAppearance() }
+    if (intent !== navigationVersion || navigationPending.value) return
+    if (home) await selectConversation(home)
+    else {
+      // 无本机上次会话记录时，优先自动进入默认角色的主会话，实现首屏直达对话。
+      const entered = await autoEnterDefaultConversation(request)
+      if (!entered && !disposed && request === version && intent === navigationVersion && !navigationPending.value) { tab.value = 'home'; pickerAgent.value = remoteState.activeAgentId || remoteState.agents[0]?.id || null; await loadCharacterAppearance() }
+    }
     if (online.value) warmInbox()
   } catch (failure) { if (!disposed && request === version) error.value = failure.message }
   finally { if (!disposed) { routingReady = true; approvedNavigations++; router.replace({ query: { ...route.query, workspace: tab.value } }).catch(failure => { if (!disposed) error.value = failure.message }).finally(() => { approvedNavigations-- }); restoringHome = false; remoteState.restoringView = false; consumeNotificationOpen() } }
 })
 onBeforeUnmount(() => {
   focusRemoteThread(null)
+  clearBubblePress(); closeBubbleMenu()
   routingReady = false; removeNavigationGuard?.(); window.removeEventListener('keydown', workspaceKeydown)
   stageObserver?.disconnect(); dockObserver?.disconnect(); document.documentElement.style.removeProperty('--app-feedback-lift'); clearTimeout(copyTimer)
   if (contentFrame !== null) cancelAnimationFrame(contentFrame)

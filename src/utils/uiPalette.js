@@ -1,12 +1,12 @@
 
 
 
-// 手帐的纸面、墨色、批注与状态色按整套主题选取。
+// 远程 infOS 主题色板：浅色采用纯净极简白，暗色保持克制中性深灰。
 export const journalThemes = {
-  light: { label: '标准浅色', page: '#fbf7ef', paper: '#fffdf7', inset: '#f1ebe0', raised: '#fffdf7', ink: '#302923', muted: '#706456', line: '#d9cfc0', shelf: '#d5c7b9', accent: '#344f91', tint: '#e6ebf5', on: '#fffdf7', secondary: '#a45d73',
-    roles: { blue: ['#344f91','#e6ebf5'], violet: ['#775578','#f1e7ed'], rose: ['#92465e','#f5e4e6'], mint: ['#386553','#e1ebe1'], amber: ['#89501c','#f8e8cc'] } },
-  dark: { label: '标准暗色', page: '#222430', paper: '#2b2d39', inset: '#252733', raised: '#343541', ink: '#f2e9d9', muted: '#c4b9ad', line: '#49444a', shelf: '#191a23', accent: '#aec1ff', tint: '#353d54', on: '#232b43', secondary: '#dfa4b5',
-    roles: { blue: ['#aec1ff','#353d54'], violet: ['#d8b4d6','#3c3342'], rose: ['#e9adbc','#46343e'], mint: ['#acd8bc','#303e39'], amber: ['#eabe82','#483a2e'] } },
+  light: { label: '简洁浅色', page: '#ffffff', paper: '#ffffff', inset: '#f2f3f5', raised: '#ffffff', ink: '#1f2329', muted: '#646c79', line: '#e6e8ec', shelf: '#d6dbe4', accent: '#3b5ccc', tint: '#eef2ff', on: '#ffffff', secondary: '#c86b8b',
+    roles: { blue: ['#3b5ccc','#edf2ff'], violet: ['#6f52a6','#f3effb'], rose: ['#a84c6c','#f7dce8'], mint: ['#2a6f5e','#e7f5f0'], amber: ['#9a5b13','#fef3de'] } },
+  dark: { label: '标准暗色', page: '#16181d', paper: '#1f2229', inset: '#262a33', raised: '#2b303a', ink: '#eceff4', muted: '#98a2b3', line: '#323743', shelf: '#0d0f13', accent: '#9cb4ff', tint: '#2a334a', on: '#182033', secondary: '#e49db4',
+    roles: { blue: ['#9cb4ff','#2a334a'], violet: ['#cbb0f0','#332c42'], rose: ['#eaa9be','#452d3a'], mint: ['#9cd6bc','#243934'], amber: ['#ebc083','#423629'] } },
 }
 export const roomThemes = {
   light: {

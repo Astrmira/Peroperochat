@@ -21,8 +21,8 @@
 }
 .remote-themed button, .remote-themed input, .remote-themed select, .remote-themed textarea { font: inherit; }
 .remote-themed button:focus-visible, .remote-themed a:focus-visible, .remote-themed input:focus-visible, .remote-themed select:focus-visible, .remote-themed summary:focus-visible { outline: 2px solid var(--accent-secondary); outline-offset: 3px; }
-/* 浅色远程主题的次要文字：调色板 --ui-neutral-muted（#817e94）在白底仅约 3.9:1，经 tokens.css 的 (0,4,0) 规则生效；这里用 (0,5,0) 压到 #5f5d72（白底约 6.4:1），并让 --chat-dim（83% 混色）也达标；:not 排除深色，深色保持原值。 */
-.remote-themed.remote-themed[data-ui='soft'][data-remote-theme]:not([data-remote-theme='dark']) { --muted: #5f5d72; --ui-muted: #5f5d72; --chat-dim: color-mix(in srgb, var(--muted) 92%, var(--surface)); }
+/* 浅色远程主题的次要文字：采用纯净中性灰（在白底保持高可读对比度），深色保持原值。 */
+.remote-themed.remote-themed[data-ui='soft'][data-remote-theme]:not([data-remote-theme='dark']) { --muted: #646c79; --ui-muted: #646c79; --chat-dim: color-mix(in srgb, var(--muted) 92%, var(--surface)); }
 .remote-icon { display: inline-block; width: 21px; height: 21px; flex-shrink: 0; vertical-align: middle; }
 .remote-icon.svg-art { width: 64px; height: 29px; stroke: none; pointer-events: none; }
 .remote-themed .icon-jewel { fill: var(--accent-secondary); stroke: currentColor; stroke-width: .65; }

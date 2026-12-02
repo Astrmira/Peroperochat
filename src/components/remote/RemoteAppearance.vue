@@ -31,8 +31,8 @@ import { characterCg } from '../../services/remoteTheme'
 const props = defineProps({ display: Object, character: Object, agent: Object, ready: Boolean, saving: Boolean, saveError: String, saveCharacter: { type: Function, required: true } })
 const emit = defineEmits(['change', 'save'])
 const tr = key => t(key, [], 'renewal'), backgroundOpen = ref(false)
-const panel = ref('appearance'), fontPreview = ref(props.display.fontSize || 14)
-watch(() => props.display.fontSize, value => { fontPreview.value = value || 14 })
+const panel = ref('appearance'), fontPreview = ref(props.display.fontSize || 15)
+watch(() => props.display.fontSize, value => { fontPreview.value = value || 15 })
 const cgInput = ref(null), importing = ref(false), error = ref('')
 const cg = computed(() => characterCg(props.agent, props.character))
 

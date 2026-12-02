@@ -1,5 +1,5 @@
 <template>
-  <details ref="root" class="soft-disclosure" :data-expanded="expanded" @toggle="nativeToggle">
+  <details ref="root" class="soft-disclosure" :open="defaultOpen || undefined" :data-expanded="expanded" @toggle="nativeToggle">
     <summary :aria-expanded="expanded" @click.prevent="toggle"><slot name="summary" /></summary>
     <div ref="body" class="soft-disclosure-body" :inert="!expanded ? true : undefined"><div v-if="visited" class="soft-disclosure-content"><slot /></div></div>
   </details>
@@ -8,8 +8,9 @@
 import { ref, nextTick, onBeforeUnmount, inject, watch } from 'vue'
 import { REMOTE_THEME } from '../../services/remoteTheme'
 import { LOCAL_APPEARANCE } from '../../stores/appearance'
+const props = defineProps({ defaultOpen: Boolean })
 const emit = defineEmits(['resize', 'change'])
-const root = ref(null), body = ref(null), expanded = ref(false), visited = ref(false)
+const root = ref(null), body = ref(null), expanded = ref(!!props.defaultOpen), visited = ref(!!props.defaultOpen)
 const remote = inject(REMOTE_THEME, null), local = inject(LOCAL_APPEARANCE, null)
 const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
 let animation = null, version = 0, disposed = false, changing = false

@@ -1,0 +1,358 @@
+/* 远程 infOS 全站极简白规范：严格限定在 .remote-themed，不影响独立模式。
+   统一二/三/四级子页面、弹窗、按钮、开关、表单、分段栏与浮层提示的材质与圆角。 */
+
+.remote-themed.remote-themed[data-ui='soft'] {
+  --ui-text: var(--remote-font-size, 15px);
+  --ui-subpage: #f6f7f9;
+  --ui-card-shadow: 0 1px 3px color-mix(in srgb, var(--ui-ink) 4%, transparent);
+}
+.remote-themed.remote-themed[data-ui='soft'][data-remote-theme='dark'] {
+  --ui-subpage: var(--ui-page);
+  --ui-card-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+}
+
+/* 1. 非聊天子页面采用极浅灰白画布 + 纯白卡片分层，避免白压白发平；聊天主舞台保持纯白。 */
+.remote-themed.remote-themed[data-ui='soft']:not([data-background='active']) :is(.remote-section-body, .remote-home, .remote-memory-reader) {
+  background: var(--ui-subpage);
+}
+.remote-themed.remote-themed[data-ui='soft']:not([data-background='active']) .phase-global-header {
+  background: var(--ui-subpage);
+}
+.remote-themed.remote-themed[data-ui='soft'].is-detail-page:not([data-background='active']),
+.remote-themed.remote-themed[data-ui='soft'].is-detail-page:not([data-background='active']) .room-drawer-panel {
+  background: var(--ui-subpage);
+}
+
+/* 2. 按钮与开关：去掉斜向渐变、深墨色厚描边和三圆一尖异形角，统一干净对称圆角。 */
+.remote-themed.remote-themed[data-ui='soft'] :is(.room-primary-button, .remote-purpose-action.is-primary, .library-manage-button, .fetch-models-button, .chromatic-action, .el-message-box .el-button--primary) {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ui-accent) 24%, transparent);
+  font-weight: 600;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.room-secondary-button, .remote-purpose-action:not(.is-primary):not(.is-danger):not(.is-quiet), .remote-action, .control-button) {
+  min-height: 42px;
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  box-shadow: var(--ui-card-shadow);
+  font-weight: 550;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.room-danger-button, .remote-purpose-action.is-danger) {
+  border-radius: 12px;
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, var(--ui-paper));
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-icon-button {
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-switch-track {
+  width: 38px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ui-ink) 18%, var(--ui-paper));
+  padding: 2px;
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-switch > input:checked + .room-switch-track {
+  background: var(--ui-accent);
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-switch-track::after {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-switch > input:checked + .room-switch-track::after {
+  transform: translateX(16px);
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-switch > input:active + .room-switch-track::after { width: 20px; }
+.remote-themed.remote-themed[data-ui='soft'] .room-switch > input:checked:active + .room-switch-track::after { transform: translateX(14px); }
+
+/* 3. 表单与选择器：全站输入框统一浅灰胶囊底，聚焦切纯白并亮柔和主色细框。 */
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-field, .settings-field) > :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select),
+.remote-themed.remote-themed[data-ui='soft'] :is(.control-input, .remote-search, .phase-search, .remote-recovered-draft, .remote-connection-form > label > input, .remote-connection-form > label > textarea, .remote-connection-form > label > select, .journal-guidance textarea, .prompt-body-field > textarea, .answer-prefill-editor > textarea, .task-filter-dates input, .el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
+  border: 1px solid color-mix(in srgb, var(--ui-line) 85%, transparent);
+  border-radius: 12px;
+  background: var(--ui-inset);
+  color: var(--ui-ink);
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-field, .settings-field) > :is(input, textarea, select):focus,
+.remote-themed.remote-themed[data-ui='soft'] :is(.control-input, .remote-recovered-draft, .journal-guidance textarea, .prompt-body-field > textarea, .answer-prefill-editor > textarea):focus,
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-search, .phase-search):focus-within {
+  background: var(--ui-paper);
+  border-color: var(--ui-accent);
+  box-shadow: var(--ui-focus);
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-select:not(.remote-select-chip), .choice-picker:not(.is-compact)) {
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-inset);
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-select-options, .choice-options) > button {
+  border-radius: 12px;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-select-options, .choice-options) > button.selected {
+  background: var(--ui-soft);
+  border-color: transparent;
+  color: var(--ui-accent);
+  box-shadow: none;
+}
+
+/* 4. 分段栏与 Tab：全站统一浅灰圆角轨道 + 纯白悬浮选中块（告别虚线框与彩块）。 */
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-segments, .phase-tabs, .remote-subnav, .remote-library-tabs, .file-workbench-tabs, .file-section-tabs, .model-editor-tabs, .memory-browse-tabs, .prompt-editor-toolbar > nav) {
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--ui-line) 70%, transparent);
+  border-radius: 12px;
+  background: var(--ui-inset);
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-segments, .phase-tabs, .remote-subnav, .remote-library-tabs, .file-workbench-tabs, .file-section-tabs, .model-editor-tabs, .memory-browse-tabs, .prompt-editor-toolbar > nav) button {
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ui-muted);
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-segments, .phase-tabs, .remote-subnav, .remote-library-tabs, .file-workbench-tabs, .file-section-tabs, .model-editor-tabs, .memory-browse-tabs, .prompt-editor-toolbar > nav) button.selected {
+  border-color: transparent;
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--ui-ink) 8%, transparent);
+}
+
+/* 5. 抽屉弹窗与全局悬浮提示：去掉左上角歪胶带与聊天气泡尾尖，改用居中轻拖条与清爽卡片。 */
+.remote-themed.remote-themed[data-ui='soft'].room-drawer-overlay {
+  background: color-mix(in srgb, #0f131a 32%, transparent);
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-drawer-panel {
+  border: 1px solid var(--ui-line);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--ui-raised);
+  box-shadow: 0 -10px 36px color-mix(in srgb, #0f131a 14%, transparent);
+}
+.remote-themed.remote-themed[data-ui='soft']:not(.is-detail-page) .room-drawer-panel::before {
+  left: 50%;
+  top: 8px;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ui-line);
+  transform: translateX(-50%);
+  opacity: 1;
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-drawer-header {
+  min-height: 60px;
+  padding: 18px 18px 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--ui-line);
+  background: var(--ui-raised);
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-drawer-header > .drawer-emblem { display: none; }
+.remote-themed.remote-themed[data-ui='soft'] .room-drawer-header h2 {
+  font-size: calc(var(--ui-text) + 3px);
+  font-weight: 650;
+  line-height: 1.4;
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-drawer-header > .room-icon-button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-inset);
+  color: var(--ui-muted);
+}
+.remote-themed.remote-themed[data-ui='soft'] .room-drawer-header > .room-icon-button:hover {
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-ink) 8%, var(--ui-inset));
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button {
+  min-height: 54px;
+  padding: 10px 10px;
+  border-radius: 12px;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button > svg:first-child {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ui-inset);
+  color: var(--ui-ink);
+}
+.remote-themed.remote-themed[data-ui='soft'] .conversation-actions > .conversation-delete-action > svg:first-child {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button:hover:not(:disabled) {
+  background: var(--ui-inset);
+}
+.remote-themed.remote-themed[data-ui='soft'] .little-feedback {
+  border-radius: 14px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-raised);
+  box-shadow: 0 10px 28px color-mix(in srgb, #0f131a 14%, transparent);
+}
+.remote-themed.remote-themed[data-ui='soft'] .little-feedback::after,
+.remote-themed.remote-themed[data-ui='soft'] .feedback-orbit,
+.remote-themed.remote-themed[data-ui='soft'] .feedback-seal > i { display: none; }
+.remote-themed.remote-themed[data-ui='soft'] .feedback-seal {
+  border: 0;
+  border-radius: 10px;
+  transform: none;
+  box-shadow: none;
+}
+
+/* 6. 二/三/四级页面卡片、磁贴与图标：去彩虹渐变、去倾斜旋转、去贴纸伪元素，保持纯净留白。 */
+.remote-themed.remote-themed[data-ui='soft'] :is(.phase-card, .remote-manager-card, .remote-record, .remote-manager-record, .remote-greeting, .remote-resume-card, .phase-destinations, .phase-destination-button, .phase-welcome, .phase-assignment-main, .phase-profile-hero, .phase-stats-hero, .model-editor-hero, .model-editor-section, .model-number, .model-capability, .renewal-management-grid > button, .renewal-home-shortcuts > button, .renewal-background-entry, .chromatic-task-overview, .task-center-card, .prompt-entry-card, .prompt-draft-status, .answer-preference-card, .thread-tool-row, .file-browser-row, .remote-file-card, .file-unlock-card, .connection-card, .connections-spaces > button, .remote-home-inbox, .remote-inline-confirm, .background-editor, .phase-metric-grid > div, .remote-approval-card, .remote-input-card) {
+  border: 1px solid var(--ui-line);
+  border-radius: 16px;
+  background: var(--ui-paper);
+  box-shadow: var(--ui-card-shadow);
+}
+.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.phase-card, .remote-manager-card, .remote-record, .remote-manager-record, .remote-greeting, .remote-resume-card, .phase-destinations, .phase-destination-button, .phase-welcome, .phase-assignment-main, .phase-profile-hero, .phase-stats-hero, .model-editor-hero, .model-editor-section, .model-number, .model-capability, .renewal-management-grid > button, .renewal-home-shortcuts > button, .renewal-background-entry, .chromatic-task-overview, .task-center-card, .prompt-entry-card, .prompt-draft-status, .answer-preference-card, .thread-tool-row, .file-browser-row, .remote-file-card, .file-unlock-card, .connection-card, .connections-spaces > button, .remote-home-inbox, .background-editor, .phase-metric-grid > div) {
+  background: var(--bg-panel-fill);
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-file-card::before, .model-editor-hero::before, .model-editor-hero::after, .model-editor-ornament, .remote-approval-card::before, .conversation-thread-row.is-featured::before) {
+  display: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.prompt-entry-icon, .answer-setting-icon, .file-folder-tile, .model-reasoning-section .model-section-icon, .phase-destinations > button > :is(svg:first-child, .phase-tile-icon), .phase-card > h3 > svg, .remote-record-symbol, .connections-space-icon, .connection-glyph, .thread-tool-symbol, .model-capability-icon, .remote-file-open, .memory-confirm-symbol, .remote-empty-emblem) {
+  border-radius: 10px;
+  transform: none;
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.prompt-entry-icon, .answer-setting-icon, .file-folder-tile, .remote-record-symbol) > svg {
+  transform: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] .phase-agent-picker > button.selected .character-avatar {
+  transform: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] .model-reasoning-section {
+  background: var(--ui-paper);
+  border-color: var(--ui-line);
+}
+.remote-themed.remote-themed[data-ui='soft'] .model-number:nth-child(even) {
+  background: var(--ui-paper);
+}
+.remote-themed.remote-themed[data-ui='soft'] .model-number-heading {
+  background: var(--ui-inset);
+}
+.remote-themed.remote-themed[data-ui='soft'] .model-capability.enabled {
+  background: var(--ui-soft);
+  border-color: color-mix(in srgb, var(--ui-accent) 32%, var(--ui-line));
+}
+.remote-themed.remote-themed[data-ui='soft'] .thread-tool-row {
+  border-left: 3px solid var(--tool-tone);
+}
+.remote-themed.remote-themed[data-ui='soft'] .thread-tool-row:is([data-state='system'], [data-state='system-blocked'], [data-state='mode-disabled']) {
+  background: var(--ui-paper);
+}
+.remote-themed.remote-themed[data-ui='soft'] .thread-tool-row[data-state='manual-disabled'] {
+  background: var(--ui-inset);
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.prompt-category-picker > button, .answer-prefill-modes > button, .task-filter-trigger) {
+  border-radius: 10px;
+  box-shadow: none;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-edit-footer, .phase-settings-save, .model-config-save, .file-save-dock) {
+  background: var(--ui-paper);
+  border-top: 1px solid var(--ui-line);
+  border-radius: 0;
+}
+
+/* 7. 群聊气泡与输入区同步极简风格。 */
+.remote-themed.remote-themed[data-ui='soft'] :is(.phase-group-bubble, .remote-room-history .remote-surface) {
+  border: 0;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--ui-inset);
+  box-shadow: none;
+  padding: 11px 14px;
+}
+.remote-themed.remote-themed[data-ui='soft'] .phase-group-message.mine .phase-group-bubble {
+  background: var(--ui-warm);
+  border-radius: 20px 20px 6px 20px;
+}
+.remote-themed.remote-themed[data-ui='soft'] :is(.phase-group-composer, .phase-compose-line) {
+  border: 1px solid var(--ui-line);
+  border-radius: 22px;
+  background: var(--ui-inset);
+  box-shadow: none;
+}
+
+/* 8. 远程富文本最终收口：确保紧致行距生效、去荧光笔加粗底杠、去厚重 h3 下划线、代码块高对比分层。 */
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-rich-prose, .remote-rich-prose .markdown-body, .remote-stream-tail) {
+  line-height: 1.56;
+  letter-spacing: .004em;
+}
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-prose .markdown-body p { margin: 0 0 6px; }
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-prose .markdown-body p:last-child { margin-bottom: 0; }
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-prose .markdown-body :is(p, li) > strong {
+  background: none;
+  font-weight: 650;
+}
+.remote-themed.remote-themed[data-ui='soft'] .markdown-body h3 {
+  padding-left: 0;
+  color: var(--ui-ink);
+  text-decoration: none;
+  font-size: 1.05em;
+}
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-prose .markdown-body h3::before { display: none; }
+.remote-themed.remote-themed[data-ui='soft'] .markdown-body blockquote {
+  margin: 8px 0;
+  padding: 7px 11px;
+  border: 0;
+  border-left: 3px solid color-mix(in srgb, var(--ui-accent) 45%, var(--ui-line));
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ui-ink) 4%, transparent);
+  color: var(--ui-muted);
+  line-height: 1.56;
+}
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-panel {
+  border: 1px solid var(--ui-line);
+  border-radius: 12px;
+  background: var(--ui-paper);
+  box-shadow: none;
+  overflow: hidden;
+}
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-panel > header {
+  min-height: 34px;
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--ui-inset) 70%, var(--ui-paper));
+  border-bottom: 1px solid var(--ui-line);
+}
+.remote-themed.remote-themed[data-ui='soft'] .remote-rich-panel .remote-rich-code {
+  padding: 11px 12px;
+  background: var(--ui-paper);
+  color: var(--ui-ink);
+  line-height: 1.62;
+}
+.remote-themed.remote-themed[data-ui='soft'] .remote-file-card-meta {
+  background: var(--ui-paper);
+  border-top: 1px solid var(--ui-line);
+  border-radius: 0 0 15px 15px;
+}
+
+@media (min-width: 760px) {
+  .remote-themed.remote-themed[data-ui='soft']:not(.is-detail-page) .room-drawer-panel {
+    border-radius: 20px;
+    border-bottom: 1px solid var(--ui-line);
+  }
+}

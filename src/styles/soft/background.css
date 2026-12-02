@@ -10,16 +10,18 @@
 
 /* 路由外壳和列表透出同一张背景，不为每一层容器重复填色。 */
 :is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.companion-page, .companion-page-body, .remote-page-stage, .remote-section-body, .remote-transcript, .chat-messages, .settings-page, .settings-layout, .settings-content, .settings-panel-body, .phase-management-shell, .file-library, .remote-collection) { background: transparent; }
-:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.remote-header, .chat-room-header, .companion-page-header, .remote-navigation, .room-selector, .room-header-actions > .room-icon-button, .room-display-toggle) {
+:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.remote-header, .chat-room-header:not(.is-floating), .companion-page-header, .remote-navigation, .room-selector, .room-header-actions > .room-icon-button, .room-display-toggle) {
   background: var(--bg-shell-fill);
   backdrop-filter: blur(var(--bg-material-blur));
   -webkit-backdrop-filter: blur(var(--bg-material-blur));
   border-color: var(--ui-line);
 }
+.remote-themed[data-ui='soft'][data-background='active'] .chat-room-header.is-floating { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-float-circle, .chat-float-capsule, .chat-float-name) { background: var(--bg-shell-fill); backdrop-filter: blur(var(--bg-material-blur)); -webkit-backdrop-filter: blur(var(--bg-material-blur)); }
 :is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.chat-composer-dock, .room-chat-dock) { background: transparent; }
 .app.standalone-design[data-ui='soft'][data-background='active'] :is(.group-space, .group-timeline, .group-messages, .group-dock, .blackjack-container) { background: transparent; }
 .app.standalone-design[data-ui='soft'][data-background='active'] .group-scenery { display: none; }
-:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.chat-composer, .room-composer, .group-composer, .phase-group-composer, .phase-compose-line) {
+:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.chat-input-line, .chat-composer-tray, .room-composer, .group-composer, .phase-group-composer, .phase-compose-line) {
   background: var(--bg-reading-fill);
   backdrop-filter: blur(var(--bg-material-blur));
   -webkit-backdrop-filter: blur(var(--bg-material-blur));

@@ -65,18 +65,16 @@
 .renewal-background-entry small { color: var(--ui-muted); font-size: var(--renewal-caption); }
 .renewal-background-entry > svg:last-child { width: 15px; height: 15px; color: var(--ui-muted); }
 
-/* 会话内容与过程记录使用独立的密度；正文不跟随工具区域缩小。 */
-.remote-themed.remote-themed[data-ui='soft'] .chat-room-header { border-radius: 0; box-shadow: 0 1px 0 var(--ui-line); padding-bottom: 12px; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-turn:not(.is-user) > .remote-surface > .remote-rich-text { border-radius: 18px; box-shadow: none; padding: 16px; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-turn.is-user > .remote-surface { border-radius: 18px; box-shadow: none; }
+/* 会话内容与过程记录使用独立的密度；正文保持极简气泡，输入区保持单行胶囊。 */
+.remote-themed.remote-themed[data-ui='soft'] .chat-room-header.is-floating { border-radius: 0; box-shadow: none; background: linear-gradient(180deg, color-mix(in srgb, var(--ui-page) 92%, transparent) 0%, color-mix(in srgb, var(--ui-page) 58%, transparent) 62%, transparent 100%); }
+.remote-themed.remote-themed[data-ui='soft'] .chat-turn:not(.is-user) > .remote-surface > .remote-rich-text { border-radius: 18px 18px 18px 6px; box-shadow: none; padding: 11px 14px; }
+.remote-themed.remote-themed[data-ui='soft'] .chat-turn.is-user > .remote-surface { border-radius: 20px 20px 6px 20px; box-shadow: none; }
 .remote-themed.remote-themed[data-ui='soft'] .chat-turn.is-user > .remote-surface::after { display: none; }
 .remote-themed.remote-themed[data-ui='soft'] .chat-turn:not(.is-user) > .remote-surface > .remote-rich-text::after { display: none; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-speaker { margin-bottom: 8px; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-composer { border-radius: 22px; background: var(--ui-paper); box-shadow: var(--ui-floating-shadow); }
+.remote-themed.remote-themed[data-ui='soft'] .chat-composer { border-radius: 0; background: transparent; box-shadow: none; }
 .remote-themed.remote-themed[data-ui='soft'] .chat-composer::before { display: none; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-composer-config { min-height: 36px; padding-block: 0; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-send { border-radius: 12px; box-shadow: none; }
-.remote-themed.remote-themed[data-ui='soft'] .chat-queue-chip { border-radius: 13px; box-shadow: none; font-size: var(--renewal-caption); }
+.remote-themed.remote-themed[data-ui='soft'] .chat-send { border-radius: 50%; box-shadow: none; }
+.remote-themed.remote-themed[data-ui='soft'] .chat-queue-chip { border-radius: 999px; box-shadow: none; font-size: var(--renewal-caption); }
 .chat-tool-group { min-width: 0; margin-block: 9px; }
 :is(.companion-surface.companion-surface, .remote-themed.remote-themed)[data-ui='soft'] :is(.expression-reasoning, .chat-tool-disclosure, .tool-timeline) { margin: 9px 0; border: 1px solid var(--ui-violet-edge); border-radius: 13px; background: var(--ui-violet-soft); box-shadow: none; overflow: hidden; }
 :is(.companion-surface.companion-surface, .remote-themed.remote-themed)[data-ui='soft'] .expression-reasoning[data-effort] { border-color: var(--ui-violet-edge); background: var(--ui-violet-soft); box-shadow: none; }
@@ -168,8 +166,9 @@
 .background-presets > button { border-radius: 13px; }
 .background-editor-footer { position: sticky; bottom: -20px; z-index: 2; padding: 12px 0; background: var(--ui-paper); box-shadow: 0 -6px 18px color-mix(in srgb, var(--ui-ink) 3%, transparent); }
 .remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.renewal-profile-strip, .renewal-home-shortcuts > button, .renewal-management-grid > button, .task-center-card) { background: var(--bg-panel-fill); }
-.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-composer, .phase-group-composer) { background: var(--bg-reading-fill); }
-.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.remote-navigation, .chat-room-header, .renewal-connection-bar) { background: var(--bg-shell-fill); }
+.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-input-line, .chat-composer-tray, .phase-group-composer) { background: var(--bg-reading-fill); }
+.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.remote-navigation, .chat-room-header:not(.is-floating), .renewal-connection-bar) { background: var(--bg-shell-fill); }
+.remote-themed.remote-themed[data-ui='soft'][data-background='active'] .chat-room-header.is-floating { background: transparent; }
 
 /* 触控反馈只移动一个像素；减少动效同时关闭呼吸和折叠过渡。 */
 :is(.renewal-management-grid, .renewal-home-shortcuts, .background-gallery) > button, .renewal-background-entry { transition: transform 180ms var(--ui-ease), border-color 180ms, box-shadow 180ms; }
