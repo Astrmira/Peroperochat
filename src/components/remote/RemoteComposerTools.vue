@@ -5,21 +5,21 @@
       <section v-if="trayOpen" class="chat-composer-tray" :aria-label="t('更多输入选项')">
         <div class="chat-tray-pills">
           <RemoteModelControls compact :thread-id="threadId" :disabled="blocked || running" @changed="$emit('changed')" @capabilities="$emit('capabilities', $event)" @pending="$emit('pending')" @busy="$emit('busy', $event)" />
-          <div class="chat-tray-pill-row">
+          <div class="chat-tray-pill-row" data-ui-tone="blue">
             <RemoteSelect compact :model-value="interactionMode || 'chat'" :label="t('对话模式')" :options="modeOptions" :disabled="modeDisabled" @update:model-value="$emit('interaction', $event)"><template #prefix><RemoteIcon :name="modeIcon" /></template></RemoteSelect>
-            <button type="button" class="chat-context-meter" :aria-label="t('查看上下文用量')" @click="trayOpen = false; budgetOpen = true"><RemoteIcon name="pulse" /><span>{{ budgetLabel }}</span><RemoteIcon name="next" /></button>
+            <button type="button" class="chat-context-meter" data-ui-tone="mint" :aria-label="t('查看上下文用量')" @click="trayOpen = false; budgetOpen = true"><RemoteIcon name="pulse" /><span>{{ budgetLabel }}</span><RemoteIcon name="next" /></button>
           </div>
         </div>
         <div class="chat-tray-grid">
-          <button type="button" :disabled="attachDisabled" @click="pick('attach')"><RemoteIcon name="image" /><span>{{ t('图片/文件') }}</span></button>
-          <button type="button" :disabled="blocked" @click="pick('settings')"><RemoteIcon name="tools" /><span>{{ t('会话设置') }}</span></button>
-          <button type="button" @click="pick('workbench')"><RemoteIcon name="folder" /><span>{{ t('工作台') }}</span></button>
-          <button type="button" :disabled="blocked || running" @click="pick('new-thread')"><RemoteIcon name="plus" /><span>{{ t('新建会话') }}</span></button>
-          <button type="button" :disabled="blocked" @click="pick('voice')"><RemoteIcon name="mic" /><span>{{ t('语音输入') }}</span></button>
-          <button type="button" @click="pick('image-mode')"><RemoteIcon name="tuning" /><span>{{ imageLabel || t('识图方式') }}</span></button>
-          <button type="button" :disabled="blocked" @click="trayOpen = false; answerPreferencesOpen = true"><RemoteIcon name="edit" /><span>{{ tr('预填充') }}</span></button>
-          <button v-if="content" type="button" @click="pick('clear')"><RemoteIcon name="close" /><span>{{ t('清空输入') }}</span></button>
-          <button v-else type="button" @click="pick('actions')"><RemoteIcon name="more" /><span>{{ t('会话操作') }}</span></button>
+          <button type="button" data-ui-tone="rose" :disabled="attachDisabled" @click="pick('attach')"><RemoteIcon name="image" /><span>{{ t('图片/文件') }}</span></button>
+          <button type="button" data-ui-tone="blue" :disabled="blocked" @click="pick('settings')"><RemoteIcon name="tools" /><span>{{ t('会话设置') }}</span></button>
+          <button type="button" data-ui-tone="amber" @click="pick('workbench')"><RemoteIcon name="folder" /><span>{{ t('工作台') }}</span></button>
+          <button type="button" data-ui-tone="mint" :disabled="blocked || running" @click="pick('new-thread')"><RemoteIcon name="plus" /><span>{{ t('新建会话') }}</span></button>
+          <button type="button" data-ui-tone="rose" :disabled="blocked" @click="pick('voice')"><RemoteIcon name="mic" /><span>{{ t('语音输入') }}</span></button>
+          <button type="button" data-ui-tone="violet" @click="pick('image-mode')"><RemoteIcon name="tuning" /><span>{{ imageLabel || t('识图方式') }}</span></button>
+          <button type="button" data-ui-tone="violet" :disabled="blocked" @click="trayOpen = false; answerPreferencesOpen = true"><RemoteIcon name="edit" /><span>{{ tr('预填充') }}</span></button>
+          <button v-if="content" type="button" data-ui-tone="danger" @click="pick('clear')"><RemoteIcon name="close" /><span>{{ t('清空输入') }}</span></button>
+          <button v-else type="button" data-ui-tone="blue" @click="pick('actions')"><RemoteIcon name="more" /><span>{{ t('会话操作') }}</span></button>
         </div>
       </section>
     </Transition>

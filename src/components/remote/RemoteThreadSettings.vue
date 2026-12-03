@@ -2,10 +2,16 @@
   <RoomDrawer :title="t('会话设置')" variant="page" :subtitle="t('仅作用于当前会话')" :busy="busy || modelBusy || skillsPanel?.busy" :before-close="beforeClose" @close="emit('close')">
     <RemoteFeedback :message="error" /><RemoteFeedback :message="notice" tone="success" /><RemoteAction v-if="unresolved" icon="alert" tone="danger" @click="$emit('pending')">{{ t('操作结果待核对') }}</RemoteAction>
     <RemoteModelControls :thread-id="threadId" :disabled="busy" @changed="$emit('updated')" @busy="modelBusy = $event" @pending="$emit('pending')" />
-    <nav class="remote-subnav" :aria-label="t('会话设置分类')"><button v-for="item in panels" :key="item.id" :class="{ selected: panel === item.id }" :disabled="busy || skillsPanel?.busy" @click="selectPanel(item.id)"><RemoteIcon :name="item.icon" />{{ t(item.label) }}</button></nav>
+    <nav class="thread-settings-tabs" :aria-label="t('会话设置分类')">
+      <button v-for="item in panels" :key="item.id" type="button" :data-ui-tone="item.tone" :aria-current="panel === item.id ? 'page' : undefined" :disabled="busy || skillsPanel?.busy" @click="selectPanel(item.id)">
+        <RemoteIcon :name="item.icon" /><span>{{ t(item.label) }}</span>
+      </button>
+    </nav>
     <form v-if="panel === 'tools' && settings" ref="toolForm" class="thread-tool-manager" @submit.prevent="saveTools">
-      <label class="remote-search"><RemoteIcon name="search" /><input v-model="toolSearch" type="search" maxlength="200" :placeholder="tr('查找工具')" :aria-label="tr('查找工具')" @keydown.enter.prevent /></label>
-      <p class="thread-tool-summary">{{ tr('共 {0} 个工具', [settings.tools?.length || 0]) }}<span>{{ tr('系统 · 启用 · 停用') }}</span></p>
+      <div class="thread-tool-filter">
+        <label class="remote-search"><RemoteIcon name="search" /><input v-model="toolSearch" type="search" maxlength="200" :placeholder="tr('查找工具')" :aria-label="tr('查找工具')" @keydown.enter.prevent /></label>
+        <small>{{ tr('共 {0} 个工具', [settings.tools?.length || 0]) }}</small>
+      </div>
       <section v-for="section in toolSections" :key="section.id" class="thread-tool-section" :data-section="section.id">
         <h3><RemoteIcon :name="section.icon" /><span>{{ tr(section.label) }}</span><small>{{ section.count }}</small></h3>
         <div v-for="group in section.groups" :key="group.key" class="thread-tool-family">
@@ -55,7 +61,12 @@ const settings = ref(null), execution = ref({ mode: 'manual' }), disabledTools =
 const skillsPanel = ref(null), skillsVisited = ref(false)
 const panel = ref('tools'), toolSearch = ref(''), savedTools = ref('[]'), savedExecution = ref('manual'), leaving = ref(false), resultOperation = ref('')
 function selectPanel(id) { panel.value = id; if (id === 'skills') skillsVisited.value = true }
-const panels = [{ id: 'tools', label: '工具', icon: 'tools' }, { id: 'skills', label: 'Skills', icon: 'document' }, { id: 'execution', label: '执行', icon: 'shield' }, { id: 'context', label: '上下文', icon: 'memory' }]
+const panels = [
+  { id: 'tools', label: '工具', icon: 'tools', tone: 'blue' },
+  { id: 'skills', label: 'Skills', icon: 'document', tone: 'violet' },
+  { id: 'execution', label: '执行', icon: 'shield', tone: 'mint' },
+  { id: 'context', label: '上下文', icon: 'memory', tone: 'amber' },
+]
 const toolForm = ref(null)
 const toolSections = computed(() => groupToolList(settings.value?.tools || [], disabledTools.value, toolSearch.value))
 const toolsDirty = computed(() => JSON.stringify([...disabledTools.value].sort()) !== savedTools.value)

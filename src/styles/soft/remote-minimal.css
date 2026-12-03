@@ -3,7 +3,7 @@
 
 .remote-themed.remote-themed[data-ui='soft'] {
   --ui-text: var(--remote-font-size, 16px);
-  --ui-subpage: #f6f7f9;
+  --ui-subpage: color-mix(in srgb, var(--ui-blue-soft) 38%, var(--ui-paper));
   --ui-card-shadow: 0 1px 3px color-mix(in srgb, var(--ui-ink) 4%, transparent);
 }
 .remote-themed.remote-themed[data-ui='soft'][data-remote-theme='dark'] {
@@ -95,10 +95,12 @@
   border-color: var(--ui-accent);
   box-shadow: var(--ui-focus);
 }
+.remote-themed[data-ui='soft'] .remote-search > svg { color: var(--ui-blue); flex: none; }
+.remote-themed[data-ui='soft'] .remote-search input { font-size: var(--ui-label); }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-select:not(.remote-select-chip):not(.is-compact), .choice-picker:not(.is-compact)) {
-  border: 1px solid var(--ui-line);
+  border: 1px solid var(--select-border, var(--ui-line));
   border-radius: 12px;
-  background: var(--ui-inset);
+  background: var(--select-fill, var(--ui-inset));
   box-shadow: none;
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-select-options, .choice-options) > button {
@@ -111,7 +113,7 @@
   box-shadow: none;
 }
 
-/* 4. 分段栏与 Tab：全站统一浅灰圆角轨道 + 纯白悬浮选中块（告别虚线框与彩块）。 */
+/* 分类导航用主题色标记当前入口。 */
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-segments, .phase-tabs, .remote-subnav, .remote-library-tabs, .file-workbench-tabs, .file-section-tabs, .model-editor-tabs, .memory-browse-tabs, .prompt-editor-toolbar > nav) {
   gap: 3px;
   padding: 3px;
@@ -130,8 +132,8 @@
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-segments, .phase-tabs, .remote-subnav, .remote-library-tabs, .file-workbench-tabs, .file-section-tabs, .model-editor-tabs, .memory-browse-tabs, .prompt-editor-toolbar > nav) button.selected {
   border-color: transparent;
-  background: var(--ui-paper);
-  color: var(--ui-ink);
+  background: var(--ui-tone-soft);
+  color: var(--ui-tone);
   font-weight: 600;
   box-shadow: 0 1px 4px color-mix(in srgb, var(--ui-ink) 8%, transparent);
 }
@@ -177,12 +179,12 @@
   min-height: 34px;
   border: 0;
   border-radius: 50%;
-  background: var(--ui-inset);
-  color: var(--ui-muted);
+  background: var(--ui-blue-soft);
+  color: var(--ui-blue);
 }
 .remote-themed.remote-themed[data-ui='soft'] .room-drawer-header > .room-icon-button:hover {
-  color: var(--ui-ink);
-  background: color-mix(in srgb, var(--ui-ink) 8%, var(--ui-inset));
+  color: var(--ui-blue);
+  background: var(--ui-blue-edge);
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button {
   min-height: 54px;
@@ -195,15 +197,14 @@
   padding: 8px;
   border: 0;
   border-radius: 10px;
-  background: var(--ui-inset);
-  color: var(--ui-ink);
+  background: var(--ui-tone-soft);
+  color: var(--ui-tone);
 }
-.remote-themed.remote-themed[data-ui='soft'] .conversation-actions > .conversation-delete-action > svg:first-child {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+.remote-themed.remote-themed[data-ui='soft'] .conversation-actions > button[data-ui-tone='danger'] {
   color: var(--danger);
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button:hover:not(:disabled) {
-  background: var(--ui-inset);
+  background: color-mix(in srgb, var(--ui-tone-soft) 65%, transparent);
 }
 .remote-themed.remote-themed[data-ui='soft'] .little-feedback {
   border-radius: 14px;

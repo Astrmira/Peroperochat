@@ -1,8 +1,8 @@
 <template>
   <Teleport to="body">
-    <div v-if="open" class="remote-bubble-menu-root remote-themed" data-ui="soft" :data-remote-theme="theme?.mode || 'light'" :data-journal="theme?.mode || 'light'" :data-reduce-motion="theme?.reduceMotion ? 'true' : undefined" :style="theme?.style" @pointerdown.self="onBackdropTap" @click.self="onBackdropTap" @contextmenu.prevent="onBackdropTap">
+    <div v-if="open" class="remote-bubble-menu-root" @pointerdown.self="onBackdropTap" @click.self="onBackdropTap" @contextmenu.prevent @selectstart.prevent>
       <Transition name="soft-popover" appear>
-        <div ref="panel" class="remote-bubble-menu" role="menu" :style="menuStyle" @click.stop>
+        <div ref="panel" class="remote-bubble-menu remote-themed" role="menu" data-ui="soft" :data-remote-theme="theme?.mode || 'light'" :data-journal="theme?.mode || 'light'" :data-reduce-motion="theme?.reduceMotion ? 'true' : undefined" :style="[theme?.style, menuStyle]" @click.stop>
           <button v-for="item in items" :key="item.id" type="button" role="menuitem" :class="{ 'is-danger': item.danger, 'is-active': item.active }" :disabled="item.disabled" @click="choose(item)">
             <RemoteIcon :name="item.icon" />
             <span>{{ item.label }}</span>
@@ -95,6 +95,9 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 1200;
   background: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .remote-bubble-menu {
   position: fixed;

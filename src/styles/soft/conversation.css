@@ -301,9 +301,11 @@
 .remote-workspace[data-ui='soft'] .chat-send > svg { width: 17px; height: 17px; }
 .remote-workspace[data-ui='soft'] .chat-send:disabled { opacity: .45; box-shadow: none; }
 
-/* 折叠工具面板：上方 2x2 统一状态胶囊，下方 4x2 对称快捷功能格，整体克制干净。 */
+/* 模型和模式显示当前值，快捷操作用小面积图标底色区分用途。 */
 .remote-workspace[data-ui='soft'] .chat-composer-tray {
   margin-bottom: 8px;
+  max-height: 56dvh;
+  overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--ui-line);
   border-radius: 20px;
@@ -313,7 +315,9 @@
 .remote-workspace[data-ui='soft'] .chat-tray-pills {
   display: grid;
   gap: 7px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ui-line);
 }
 .remote-workspace[data-ui='soft'] .chat-tray-pills .chat-model-controls,
 .remote-workspace[data-ui='soft'] .chat-tray-pill-row {
@@ -334,18 +338,17 @@
   width: 100%;
   min-width: 0;
   max-width: none;
-  height: 38px;
-  min-height: 38px;
+  min-height: 42px;
   margin: 0;
   padding: 0 10px;
   gap: 7px;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--ui-tone-edge) 70%, transparent);
   border-radius: 11px;
-  background: var(--ui-inset);
+  background: color-mix(in srgb, var(--ui-tone-soft) 64%, var(--ui-paper));
   box-shadow: none;
   color: var(--ui-ink);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ui-label);
   font-weight: 500;
   line-height: 1;
   cursor: pointer;
@@ -353,15 +356,15 @@
 }
 .remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter):not(:disabled):hover,
 .remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact)[aria-expanded='true'] {
-  background: var(--ui-soft);
-  border-color: color-mix(in srgb, var(--ui-accent) 24%, transparent);
-  color: var(--ui-accent);
+  background: var(--ui-tone-soft);
+  border-color: var(--ui-tone);
+  color: var(--ui-tone);
 }
 .remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter):disabled {
   opacity: .5;
   cursor: default;
 }
-.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > span {
+.remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > span:not(.brand-icon) {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
@@ -369,12 +372,13 @@
   white-space: nowrap;
   text-align: left;
 }
+.remote-workspace[data-ui='soft'] .chat-tray-pills .brand-icon { flex: none; }
 .remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > svg:first-child,
 .remote-workspace[data-ui='soft'] .chat-tray-pills .reasoning-picker.is-compact > .reasoning-icon {
   width: 15px;
   height: 15px;
   flex: none;
-  color: var(--ui-muted);
+  color: var(--ui-tone);
 }
 .remote-workspace[data-ui='soft'] .chat-tray-pills :is(.remote-select-chip, .reasoning-picker.is-compact, .chat-context-meter) > svg:last-child {
   width: 11px;
@@ -394,23 +398,31 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 60px;
-  padding: 9px 4px;
+  padding: 5px 3px;
   border: 0;
   border-radius: 12px;
-  background: var(--ui-inset);
+  background: transparent;
   color: var(--ui-ink);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--ui-caption);
   font-weight: 500;
   line-height: 1.25;
   cursor: pointer;
   transition: background-color 140ms, color 140ms;
 }
-.remote-workspace[data-ui='soft'] .chat-tray-grid > button > svg { width: 18px; height: 18px; color: color-mix(in srgb, var(--ui-ink) 80%, transparent); }
-.remote-workspace[data-ui='soft'] .chat-tray-grid > button:hover:not(:disabled) { background: var(--ui-soft); color: var(--ui-accent); }
-.remote-workspace[data-ui='soft'] .chat-tray-grid > button:hover:not(:disabled) > svg { color: var(--ui-accent); }
+.remote-workspace[data-ui='soft'] .chat-tray-grid > button > svg {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 11px;
+  background: var(--ui-tone-soft);
+  color: var(--ui-tone);
+}
+.remote-workspace[data-ui='soft'] .chat-tray-grid > button > span { min-width: 0; overflow-wrap: anywhere; }
+.remote-workspace[data-ui='soft'] .chat-tray-grid > button:is(:hover, :active):not(:disabled) { background: var(--ui-tone-soft); color: var(--ui-tone); }
 .remote-workspace[data-ui='soft'] .chat-tray-grid > button:disabled { opacity: .42; cursor: default; }
 
 /* 头像中心抽屉与消息详情抽屉辅助排版。 */

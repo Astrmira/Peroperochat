@@ -1,5 +1,72 @@
-.thread-tool-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; margin: 14px 0 20px; color: var(--ui-muted); font-size: var(--ui-caption); }
-.thread-tool-summary > span { font-size: 10px; letter-spacing: .04em; }
+.remote-themed .remote-model-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: end;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+}
+.remote-themed .remote-model-controls > :is(.remote-model-choice, .remote-effort-choice) {
+  --select-fill: var(--ui-tone-soft);
+  --select-border: var(--ui-tone-edge);
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.model-control-label { padding-inline: 2px; color: var(--ui-muted); font-size: var(--ui-caption); line-height: 1.4; }
+.remote-themed[data-ui='soft'] .remote-model-controls .remote-select {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  gap: 7px;
+  color: var(--ui-ink);
+  text-align: start;
+  font-size: var(--ui-text);
+}
+.remote-themed .remote-model-controls .remote-select > svg:last-child { width: 13px; height: 13px; color: var(--ui-tone); }
+.remote-themed .remote-model-controls .chat-model-warning { justify-self: start; }
+.thread-settings-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--ui-line);
+  margin-bottom: 14px;
+}
+.remote-themed .thread-settings-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 5px;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--ui-muted);
+  font-size: var(--ui-label);
+  cursor: pointer;
+}
+.thread-settings-tabs svg { width: 16px; height: 16px; flex: none; color: var(--ui-tone); }
+.remote-themed .thread-settings-tabs button[aria-current='page'] { border-bottom-color: var(--ui-tone); color: var(--ui-tone); font-weight: 650; }
+.thread-settings-tabs button:focus-visible { outline-offset: -3px; }
+.thread-settings-tabs button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 360px) {
+  .remote-themed .thread-settings-tabs button { flex-direction: column; gap: 2px; }
+}
+.thread-tool-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 16px;
+}
+.thread-tool-filter .remote-search { flex: 1 1 10em; min-width: 0; margin: 0; }
+.thread-tool-filter > small { margin-inline-start: auto; font-size: var(--ui-caption); color: var(--ui-muted); }
 .thread-tool-section { --tool-section-tone: var(--ui-muted); margin-block: 20px; min-width: 0; }
 .thread-tool-section[data-section='system'] { --tool-section-tone: var(--ui-violet); }
 .thread-tool-section[data-section='enabled'] { --tool-section-tone: var(--ui-mint); }

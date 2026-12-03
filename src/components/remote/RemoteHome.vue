@@ -11,7 +11,7 @@
       <!-- 待处理事项紧跟主操作，不再排在任务与文件之后。 -->
       <button class="remote-home-inbox" @click="$emit('inbox')"><RemoteIcon name="bell" /><span>{{ t('通知与待处理事项') }}</span><b v-if="inboxCount">{{ inboxCount > 99 ? '99+' : inboxCount }}</b><RemoteIcon name="arrow" /></button>
       <div class="renewal-home-shortcuts"><button type="button" data-ui-tone="rose" @click="$emit('groups')"><RemoteIcon name="people" /><span>{{ tr('一起聊') }}</span></button><button type="button" data-ui-tone="violet" @click="$emit('memories')"><RemoteIcon name="memory" /><span>{{ tr('记住的小事') }}</span></button><button type="button" data-ui-tone="blue" @click="$emit('library')"><RemoteIcon name="folder" /><span>{{ tr('找文件') }}</span></button></div>
-      <RemoteFeedback :message="error" :action-label="t('重试')" @action="reload" /><button v-if="error" class="room-text-button" @click="reload">{{ t('重新加载首页') }}</button>
+      <RemoteFeedback v-if="active" :message="error" :action-label="t('重试')" @action="reload" /><button v-if="error" class="room-text-button" @click="reload">{{ t('重新加载首页') }}</button>
       <div class="remote-home-section-title"><h3><RemoteIcon name="diamond" />{{ t('进行中的任务') }}</h3><button class="room-text-button" @click="$emit('tasks')">{{ t('查看全部') }}<RemoteIcon name="arrow" /></button></div>
       <p v-if="loading && !tasks.length" class="remote-help">{{ t('正在读取任务…') }}</p><p v-else-if="!tasks.length" class="remote-help">{{ online ? t('现在没有进行中的任务。') : t('连上 infOS 后，就能看到任务进展。') }}</p>
       <button v-for="task in tasks" :key="task.id" class="remote-home-task" @click="$emit('detail', { title: task.title || t('任务详情'), query: { kind: 'task_projection', id: task.id }, taskId: task.id })"><span class="remote-task-icon"><RemoteIcon name="tasks" /></span><span><strong>{{ task.title || t('远程任务') }}</strong><small>{{ remoteStatus(task.status) }}</small><span v-if="typeof task.currentStage === 'string' && task.currentStage" class="remote-task-stage">{{ task.currentStage }}</span></span><RemoteIcon name="arrow" /></button>
@@ -36,10 +36,12 @@ import { readRemote, remoteViews, remoteState } from '../../stores/remote'
 import { currentToken, assertToken } from '../../stores/mode'
 import { activeTaskStatuses, newestTasks } from '../../utils/taskCenter'
 import { remoteItems, remoteStatus } from '../../utils/remoteMarkdown'
-const props = defineProps({ agent: Object, state: Object, profile: Object, selection: Object, image: String, showCg: Boolean, decoration: { type: String, default: 'ribbon' }, inboxCount: Number })
+import { remoteFeedbackMessage } from '../../services/remoteFeedback'
+const props = defineProps({ active: Boolean, agent: Object, state: Object, profile: Object, selection: Object, image: String, showCg: Boolean, decoration: { type: String, default: 'ribbon' }, inboxCount: Number })
 defineEmits(['art', 'connections', 'appearance', 'resume', 'threads', 'groups', 'memories', 'tasks', 'library', 'inbox', 'detail'])
 const tr = key => t(key, [], 'renewal')
-const token = currentToken(), loading = ref(false), error = ref(''), queries = ref([]), imageFailed = ref(false)
+const token = currentToken(), loading = ref(false), errors = ref([]), queries = ref([]), imageFailed = ref(false)
+const error = computed(() => [...new Set(errors.value.map(message => t(message, [], 'feedback')))].join('\n'))
 let disposed = false, version = 0
 const online = computed(() => remoteState.connection === 'online')
 // 与工作区连接提示使用同一套说法。
@@ -48,16 +50,29 @@ const cg = computed(() => imageFailed.value ? '' : props.image)
 const tasks = computed(() => newestTasks(queries.value.filter(query => query.kind === 'tasks').flatMap(query => remoteItems(remoteViews.get(JSON.stringify(query))?.data))).filter(task => task.category === 'agent_task' && activeTaskStatuses.includes(task.status)).slice(0, 3))
 const files = computed(() => { const query = queries.value.find(query => query.kind === 'workspace_tree'), data = query && remoteViews.get(JSON.stringify(query))?.data; return remoteItems(data?.nodes || data).filter(file => file.type !== 'directory').slice(0, 3) })
 async function reload() {
-  const request = ++version; loading.value = true; error.value = ''
+  const request = ++version; loading.value = true; errors.value = []
   /** @type {import('../../types/ui').DataRecord[]} */
   const next = activeTaskStatuses.map(status => ({ kind: 'tasks', category: 'agent_task', agentId: props.agent?.id || null, status, page: 1, pageSize: 3 }))
   if (props.selection) next.push({ kind: 'workspace_tree', agentId: props.selection.agentId, threadId: props.selection.threadId, path: '.' })
   queries.value = next
-  try { const results = await Promise.allSettled(next.map(query => readRemote(query))); assertToken(token, 'remote'); if (!disposed && request === version) error.value = results.filter(result => result.status === 'rejected').map(result => result.reason.message).join('；') }
-  catch (failure) { if (!disposed && request === version) error.value = failure.message }
+  try {
+    const results = await Promise.allSettled(next.map(query => readRemote(query)))
+    assertToken(token, 'remote')
+    if (disposed || request !== version) return
+    errors.value = results.flatMap(result => {
+      if (result.status !== 'rejected') return []
+      // 登录失效由工作区统一提示，并提供连接设置入口。
+      if (result.reason?.code === 'REMOTE_AUTH_REQUIRED' && remoteState.connection === 'auth_required') return []
+      const message = remoteFeedbackMessage(result.reason)
+      return message ? [message] : []
+    })
+  }
+  catch (failure) { if (!disposed && request === version) errors.value = [remoteFeedbackMessage(failure)] }
   finally { if (!disposed && request === version) loading.value = false }
 }
-watch(() => [props.agent?.id, props.selection?.threadId], reload, { immediate: true })
+watch(() => [props.active, props.agent?.id, props.selection?.threadId], () => {
+  if (props.active) reload()
+}, { immediate: true })
 watch(() => props.image, () => { imageFailed.value = false })
 onBeforeUnmount(() => { disposed = true; version++ })
 </script>

@@ -13,7 +13,7 @@
 
     <div class="remote-page-stage" :data-direction="navDirection" :aria-busy="navigationPending">
     <Transition name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage"><section v-show="tab === 'home'" class="workspace-page" data-page="home" :inert="tab !== 'home' ? true : undefined">
-    <RemoteHome v-if="visitedPages.includes('home')" :agent="agent" :state="characterState" :profile="profile" :selection="selection" :image="cg" :show-cg="display.showCg" :decoration="theme.decoration" :inbox-count="inboxCount" @art="drawer = 'art'" @connections="drawer = 'connections'" @appearance="drawer = 'appearance'" @resume="changeTab('chat')" @threads="showThreads" @tasks="changeTab('tasks')" @library="openLibrary" @memories="openLibrary('memories')" @groups="openGroups" @inbox="changeTab('inbox')" @detail="detail = $event" />
+    <RemoteHome v-if="visitedPages.includes('home')" :active="tab === 'home'" :agent="agent" :state="characterState" :profile="profile" :selection="selection" :image="cg" :show-cg="display.showCg" :decoration="theme.decoration" :inbox-count="inboxCount" @art="drawer = 'art'" @connections="drawer = 'connections'" @appearance="drawer = 'appearance'" @resume="changeTab('chat')" @threads="showThreads" @tasks="changeTab('tasks')" @library="openLibrary" @memories="openLibrary('memories')" @groups="openGroups" @inbox="changeTab('inbox')" @detail="detail = $event" />
     </section></Transition>
     <Transition name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage"><section v-show="tab === 'chat'" class="remote-conversation workspace-page" data-page="chat" :inert="tab !== 'chat' ? true : undefined">
       <div v-if="selection && isCached && !online" class="remote-cache-note">{{ t('离线中，先看看上次的对话。') }}</div>
@@ -100,13 +100,13 @@
         </div>
       </div>
       <div class="conversation-actions">
-        <button @click="drawer = null; showThreads()"><RoomIcon name="chat" /><span>{{ t('切换角色与会话') }}</span><RoomIcon name="next" /></button>
-        <button :disabled="!online || creating" @click="drawer = null; quickNewConversation()"><RoomIcon name="plus" /><span>{{ t('新建会话') }}</span><RoomIcon name="next" /></button>
-        <button @click="drawer = 'character'"><RoomIcon name="profile" /><span>{{ t('角色资料与立绘') }}</span><RoomIcon name="next" /></button>
-        <button :disabled="!selection || !online" @click="drawer = 'thread-settings'"><RoomIcon name="settings" /><span>{{ t('会话设置') }}</span><RoomIcon name="next" /></button>
-        <button @click="drawer = 'appearance'"><RoomIcon name="theme" /><span>{{ t('显示偏好与外观') }}</span><RoomIcon name="next" /></button>
-        <button @click="drawer = 'connections'"><RoomIcon name="connection" /><span>{{ t('连接管理') }}</span><RoomIcon name="next" /></button>
-        <button @click="drawer = null; changeTab('home')"><RoomIcon name="home" /><span>{{ t('工作区首页') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="blue" @click="drawer = null; showThreads()"><RoomIcon name="chat" /><span>{{ t('切换角色与会话') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="mint" :disabled="!online || creating" @click="drawer = null; quickNewConversation()"><RoomIcon name="plus" /><span>{{ t('新建会话') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="rose" @click="drawer = 'character'"><RoomIcon name="profile" /><span>{{ t('角色资料与立绘') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="blue" :disabled="!selection || !online" @click="drawer = 'thread-settings'"><RoomIcon name="settings" /><span>{{ t('会话设置') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="violet" @click="drawer = 'appearance'"><RoomIcon name="theme" /><span>{{ t('显示偏好与外观') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="mint" @click="drawer = 'connections'"><RoomIcon name="connection" /><span>{{ t('连接管理') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="amber" @click="drawer = null; changeTab('home')"><RoomIcon name="home" /><span>{{ t('工作区首页') }}</span><RoomIcon name="next" /></button>
       </div>
     </RoomDrawer>
 
@@ -124,11 +124,21 @@
 
     <RoomDrawer v-if="drawer === 'character'" :title="agent?.name || t('角色')" :subtitle="t('来自 infOS 的伙伴')" :tone="tone" @close="drawer = null"><RemoteCharacter :agent="agent" :state="characterState" :image="cg" @collapse="drawer = null" /><p>{{ agent?.description || t('选择会话后，可以查看角色信息。') }}</p><dl class="remote-metadata"><template v-for="(value, key) in agent?.publicProfile || {}" :key="key"><dt>{{ profileLabels[key] ? t(profileLabels[key]) : key }}</dt><dd>{{ value }}</dd></template><template v-if="characterState?.mood"><dt>{{ t('心情') }}</dt><dd>{{ characterState.mood }}</dd></template><template v-if="characterState?.mind"><dt>{{ t('此刻的想法') }}</dt><dd>{{ characterState.mind }}</dd></template></dl><button class="room-secondary-button" @click="drawer = 'art'"><RoomIcon name="expand" />{{ t('查看角色立绘') }}</button><button class="room-primary-button" @click="drawer = 'appearance'">{{ t('显示偏好与角色外观') }}</button></RoomDrawer>
 
-    <RoomDrawer v-if="drawer === 'actions'" :title="t('会话操作')" :tone="tone" @close="drawer = null"><div class="conversation-actions"><button @click="drawer = null; changeTab('inbox')"><RoomIcon name="bell" /><span>{{ t('通知与待处理事项') }}{{ inboxCount ? ` · ${inboxCount > 99 ? '99+' : inboxCount}` : '' }}</span><RoomIcon name="next" /></button><button :disabled="!selection || !online" @click="drawer = 'thread-settings'"><RoomIcon name="settings" /><span>{{ t('会话设置') }}</span><RoomIcon name="next" /></button><button v-if="interactionMode === 'work'" :disabled="!selection" @click="drawer = null; detail = { title: t('行动清单'), query: { kind: 'plan', threadId: selection.threadId } }"><RoomIcon name="tasks" /><span>{{ t('行动清单') }}</span><RoomIcon name="next" /></button><button v-if="selectedThread.threadKind !== 'main'" :disabled="!selection || busy || !online" @click="messageAction = null; drawer = 'rewind'"><RoomIcon name="refresh" /><span>{{ t('回滚会话') }}</span><RoomIcon name="next" /></button><button v-if="selectedThread.canReset" :disabled="!selection || uploading || !online" @click="openThreadActions(selection, 'reset-main')"><RoomIcon name="trash" /><span>{{ t('清空主会话') }}</span><RoomIcon name="next" /></button><button :disabled="!selection || !online" @click="openThreadActions(selection, 'rename')"><RoomIcon name="edit" /><span>{{ t('重命名') }}</span><RoomIcon name="next" /></button><button v-if="selectedThread.canDelete !== false && selectedThread.threadKind !== 'main'" class="conversation-delete-action" :disabled="!selection || busy || uploading || !online" @click="openThreadActions(selection, 'delete')"><RoomIcon name="trash" /><span>{{ t('删除会话') }}</span><RoomIcon name="next" /></button></div></RoomDrawer>
+    <RoomDrawer v-if="drawer === 'actions'" :title="t('会话操作')" :tone="tone" @close="drawer = null">
+      <div class="conversation-actions">
+        <button type="button" data-ui-tone="amber" @click="drawer = null; changeTab('inbox')"><RoomIcon name="bell" /><span>{{ t('通知与待处理事项') }}{{ inboxCount ? ` · ${inboxCount > 99 ? '99+' : inboxCount}` : '' }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="blue" :disabled="!selection || !online" @click="drawer = 'thread-settings'"><RoomIcon name="settings" /><span>{{ t('会话设置') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="violet" :disabled="!selection || !online" @click="openThreadActions(selection, 'rename')"><RoomIcon name="edit" /><span>{{ t('重命名') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="mint" v-if="interactionMode === 'work'" :disabled="!selection" @click="drawer = null; detail = { title: t('行动清单'), query: { kind: 'plan', threadId: selection.threadId } }"><RoomIcon name="tasks" /><span>{{ t('行动清单') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="amber" v-if="selectedThread.threadKind !== 'main'" :disabled="!selection || busy || !online" @click="messageAction = null; drawer = 'rewind'"><RoomIcon name="refresh" /><span>{{ t('回滚会话') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="danger" v-if="selectedThread.canReset" :disabled="!selection || uploading || !online" @click="openThreadActions(selection, 'reset-main')"><RoomIcon name="trash" /><span>{{ t('清空主会话') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="danger" v-if="selectedThread.canDelete !== false && selectedThread.threadKind !== 'main'" class="conversation-delete-action" :disabled="!selection || busy || uploading || !online" @click="openThreadActions(selection, 'delete')"><RoomIcon name="trash" /><span>{{ t('删除会话') }}</span><RoomIcon name="next" /></button>
+      </div>
+    </RoomDrawer>
     <RoomDrawer v-if="drawer === 'thread-manage'" :title="t('会话管理')" :subtitle="managedThread?.title" :tone="tone" @close="drawer = null">
       <div class="conversation-actions">
-        <button :disabled="!managedThread || !online" @click="renameTitle = managedThread.title; drawer = 'rename'"><RoomIcon name="edit" /><span>{{ t('重命名') }}</span><RoomIcon name="next" /></button>
-        <button v-if="managedThread?.canDelete !== false && managedThread?.threadKind !== 'main'" class="conversation-delete-action" :disabled="!managedThread || managedThreadBusy || !online" @click="drawer = 'delete'"><RoomIcon name="trash" /><span>{{ t('删除会话') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="violet" :disabled="!managedThread || !online" @click="renameTitle = managedThread.title; drawer = 'rename'"><RoomIcon name="edit" /><span>{{ t('重命名') }}</span><RoomIcon name="next" /></button>
+        <button type="button" data-ui-tone="danger" v-if="managedThread?.canDelete !== false && managedThread?.threadKind !== 'main'" class="conversation-delete-action" :disabled="!managedThread || managedThreadBusy || !online" @click="drawer = 'delete'"><RoomIcon name="trash" /><span>{{ t('删除会话') }}</span><RoomIcon name="next" /></button>
       </div>
       <RemoteAction v-if="managedThread?.canReset" icon="trash" tone="danger" :disabled="!online || mutating || uploading" @click="drawer = 'reset-main'">{{ t('清空主会话') }}</RemoteAction>
       <details v-if="managedThreadIsCurrent" class="conversation-maintenance"><summary>{{ t('维护选项') }}<RoomIcon name="down" /></summary><button class="room-text-button" @click="refreshConversation({ retryUnavailable: true })">{{ t('刷新会话') }}</button><button class="room-text-button" :disabled="busy || uploading" @click="drawer = 'reset'">{{ t('重置本机阅读与草稿') }}</button></details>
