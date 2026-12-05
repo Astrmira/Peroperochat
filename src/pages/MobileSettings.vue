@@ -230,6 +230,16 @@ function download(data) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 const exportBackup = () => run('export', async () => { const data = await exportAllData(); if (!disposed) download(data) }, '备份已导出')
+const maintenanceNoticeKey = 'ppc.standalone.maintenanceNotice'
+function reloadAfterMaintenance(result, message) {
+  if (disposed) return
+  const pending = [result?.diarySyncPending && '日记索引', result?.reminderSyncPending && '系统提醒'].filter(Boolean)
+  if (pending.length) {
+    try { sessionStorage.setItem(maintenanceNoticeKey, `${message}，${pending.join('和')}将在稍后同步。`) }
+    catch { /* 会话存储不可用时仍重新加载已提交的数据。 */ }
+  }
+  location.reload()
+}
 async function importBackup(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
@@ -239,16 +249,14 @@ async function importBackup(event) {
     if (disposed) return
     const data = JSON.parse(await file.text())
     if (disposed) return
-    await importAllData(data)
-    if (!disposed) location.reload()
+    reloadAfterMaintenance(await importAllData(data), '备份已恢复')
   })
 }
 async function resetData() {
   await run('reset', async () => {
     await ElMessageBox.prompt('将删除全部对话、日记与偏好设置。请输入“重置所有数据”确认。', '重置所有数据', { confirmButtonText: '重置', cancelButtonText: '取消', type: 'warning', inputPlaceholder: '重置所有数据', inputValidator: value => value === '重置所有数据' || '请输入完整的确认文字', confirmButtonClass: 'el-button--danger' })
     if (disposed) return
-    await resetAll()
-    if (!disposed) location.reload()
+    reloadAfterMaintenance(await resetAll(), '本机数据已重置')
   })
 }
 onBeforeRouteLeave(async () => {
@@ -257,7 +265,13 @@ onBeforeRouteLeave(async () => {
   try { await ElMessageBox.confirm('还有尚未保存的更改，离开后不会保留。', '离开设置？', { confirmButtonText: '离开', cancelButtonText: '继续编辑' }); return true }
   catch { return false }
 })
-onMounted(load)
+onMounted(() => {
+  try {
+    const notice = sessionStorage.getItem(maintenanceNoticeKey)
+    if (notice) { sessionStorage.removeItem(maintenanceNoticeKey); ElMessage.warning(notice) }
+  } catch { /* 会话提示读取失败时继续加载设置。 */ }
+  load()
+})
 onBeforeUnmount(() => { disposed = true; loadVersion++ })
 </script>
 

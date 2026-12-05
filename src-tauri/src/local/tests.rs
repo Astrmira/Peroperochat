@@ -234,7 +234,7 @@ fn thread_ownership_group_perspective_and_crash_recovery() {
     let input = repository::insert_message(&conn,repository::FAMILY_THREAD,"群聊轮次","user","","User",&json!("大家好"),1,"active").unwrap();
     repository::insert_message(&conn,repository::FAMILY_THREAD,"群聊轮次","assistant","pero","佩洛",&json!("你好"),2,"active").unwrap();
     let (model,manifest) = context::compile(&conn,context::ContextInput { thread:&repository::thread(&conn,repository::FAMILY_THREAD).unwrap(),
-        agent_id:"nana",identity:&agents(),config:&json!({}),current:&input.content,before_id:None,rounds:40,budget:16000,diary:&[] }).unwrap();
+        agent_id:"nana",identity:&agents(),config:&json!({}),current:&input.content,before_id:Some(input.id),continuation_pair:Some(&input.pair_id),rounds:40,budget:16000,diary:&[] }).unwrap();
     assert_eq!(model.last().unwrap().role,"user");
     assert_eq!(model.last().unwrap().content,"[佩洛]：你好");
     assert_eq!(model.iter().filter(|m| m.content == "大家好").count(),1);
@@ -262,6 +262,52 @@ fn runtime_leases_and_strict_metadata_validation() {
     assert!(runtime.reserve("desktop:nana","维护之后").is_ok());
     assert_eq!(context::visible_text("<DIV>普通示例</DIV><MEMORY>{}</MEMORY>"),"<DIV>普通示例</DIV>");
     assert!(identity::normalize_agents(json!({"pero":{"name":"佩洛","system_prompt":[]}})).is_err());
+}
+
+#[test]
+fn group_followup_keeps_input_when_prior_speaker_exceeds_budget() {
+    let db = state();
+    let conn = db.conn.lock().unwrap();
+    let thread = repository::thread(&conn, repository::FAMILY_THREAD).unwrap();
+    let input = json!("一起去哪里？");
+    let user = repository::insert_message(&conn, &thread.id, "当前轮", "user", "", "User", &input, 1, "active").unwrap();
+    repository::insert_message(&conn, &thread.id, "当前轮", "assistant", "pero", "佩洛", &json!("长".repeat(4096)), 2, "active").unwrap();
+    let identities = agents();
+    let config = json!({});
+    let compile = |pair, budget| context::compile(&conn, context::ContextInput {
+        thread: &thread, agent_id: "nana", identity: &identities, config: &config, current: &input,
+        before_id: Some(user.id), continuation_pair: pair, rounds: 1, budget, diary: &[],
+    }).unwrap();
+    let (_, first) = compile(None, 16_000);
+    let input_only_budget = first["estimatedTokens"].as_u64().unwrap() as usize;
+    let (messages, followup) = compile(Some("当前轮"), input_only_budget);
+    assert_eq!(messages.last().unwrap().content, input);
+    assert_eq!(messages.iter().filter(|m| m.content == input).count(), 1);
+    assert_eq!(followup["estimatedTokens"], first["estimatedTokens"]);
+    assert_eq!(followup["historyMessageIds"], json!([user.id]));
+}
+
+#[tokio::test]
+async fn context_failure_reports_committed_input_but_rejected_input_stays_unsaved() {
+    let db = state();
+    let runtime = ChatRuntime::default();
+    let agents = agents();
+    let config = json!({});
+    let mut settings = settings("http://127.0.0.1/v1".into(), false);
+    settings.tools_enabled = false;
+    settings.context_window = settings.max_tokens + 1024;
+    let service = ConversationService { db: &db, runtime: &runtime, agents: &agents, config: &config, settings: &settings };
+    let execute = |turn| service.execute(turn, |_| {}, |_, _| Ok(json!({})));
+    let error = execute(request("pero", "")).await.unwrap_err();
+    assert_eq!(error.code, "INVALID_INPUT");
+    assert!(error.outcome.is_none());
+    let error = execute(request("pero", &"长".repeat(2048))).await.unwrap_err();
+    assert_eq!(error.code, "CONTEXT_LIMIT");
+    assert_eq!(error.outcome.as_deref(), Some("input_persisted"));
+    let snapshot = repository::snapshot(&db.conn.lock().unwrap(), "desktop:pero").unwrap();
+    assert_eq!(snapshot.messages.len(), 2);
+    assert_eq!(snapshot.messages[0].role, "user");
+    assert_eq!(snapshot.messages[1].status, "failed");
 }
 
 #[test]

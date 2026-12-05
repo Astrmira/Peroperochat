@@ -128,7 +128,8 @@ export function applyRemoteFrame(state, frame) {
     if (state.surfaces.size > 500) { state.surfaces.delete(state.surfaces.keys().next().value); state.needsRefresh = true }
     return
   } else {
-    surface = { ...current, nodes: current.nodes.slice(), operationIds: new Set(current.operationIds) }
+    // 同一代次共用有界去重集合；帧完整应用后才登记身份。
+    surface = { ...current, nodes: current.nodes.slice() }
     const existing = surface.nodes.find(node => node.nodeId === operation.nodeId)
     if (operation.type === 'surface.append-text') {
       if (typeof operation.delta !== 'string') throw protocolError()

@@ -6,6 +6,7 @@ import { remoteFeedbackMessage } from '../../services/remoteFeedback.js'
 import { quietlyRefreshRemoteUserAvatar } from '../../services/remoteUserAvatar'
 import { invalidateAllRemoteAvatars } from '../../services/remoteMedia'
 import { observeRemoteResult } from '../../services/remoteObservation.js'
+import { reconcileRequestBatch } from '../../services/remoteReconciliation.js'
 import { taskResultQuery, opensTaskResult } from '../../utils/taskCenter.js'
 
 // 独立模式 Store 不参与远程数据投影；服务端是消息、任务与角色状态的权威。
@@ -261,17 +262,16 @@ export async function reconcileRemotePendingRequests() {
     await refreshRemotePendingRequests()
     const candidates = [...remotePendingRequests.values()].filter(item => item.state === 'unknown' && (item.context?.transport === 'queue' || item.context?.kind === 'chat' && item.result?.messageId))
     if (!candidates.length) return
-    const workers = Array.from({ length: Math.min(2, candidates.length) }, async () => {
-      while (candidates.length) {
-        assertToken(token, 'remote')
-        await remoteClient.reconcileRequest(candidates.shift().requestId, token)
-      }
-    })
-    const results = await Promise.allSettled(workers)
+    const { connectionError, requestErrors } = await reconcileRequestBatch(candidates,
+      id => remoteClient.reconcileRequest(id, token), () => assertToken(token, 'remote'),
+      error => blockedCodes.has(error.code) || error.code === 'REMOTE_NETWORK' || error.code === 'REMOTE_RATE_LIMIT')
     assertToken(token, 'remote')
     await refreshRemotePendingRequests()
-    const failure = results.find(result => result.status === 'rejected')
-    if (failure) remoteState.pendingError = failure.reason?.message || '操作状态暂时未能同步。'
+    for (const [requestId, error] of requestErrors) {
+      const item = remotePendingRequests.get(requestId)
+      if (item?.state === 'unknown') item.reconcileError = error.message || '操作状态暂时未能同步。'
+    }
+    if (connectionError) remoteState.pendingError = connectionError.message || '操作状态暂时未能同步。'
   })()
   reconciliation = { version, promise }
   try { await promise } finally { if (reconciliation?.promise === promise) reconciliation = null }

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { remoteFeedbackMessage, presentRemoteError, createRemoteFeedbackLifecycle } from '../src/services/remoteFeedback.js'
+import { remoteFeedbackMessage, presentRemoteError } from '../src/services/remoteFeedback.js'
 import { createRemoteReadCoordinator } from '../src/services/remoteReadCoordinator.js'
 
 const failure = code => Object.assign(new Error('内部说明'), { code })
@@ -67,24 +67,4 @@ test('错误文案保留机器状态与未确认结果，隐藏实现细节', ()
   assert.equal(remoteFeedbackMessage('读取期间远程状态已刷新或发生操作，请重新读取'), '')
   assert.doesNotMatch(remoteFeedbackMessage(failure('REMOTE_PROTOCOL')), /信封|JSON|投影/)
   assert.equal(remoteFeedbackMessage('请先选择角色'), '请先选择角色')
-})
-
-test('普通提示自动收起、支持暂停，重复后台错误不会续期占屏', () => {
-  let time = 1000, next = 0, visible = false, dismissals = 0
-  const timers = new Map()
-  const feedback = createRemoteFeedbackLifecycle({ show: state => { visible = state }, dismissed: () => { dismissals++ }, now: () => time, schedule: (callback, delay) => { const id = ++next; timers.set(id, { callback, delay }); return id }, cancel: id => timers.delete(id) })
-  feedback.update('连接失败')
-  assert.equal(visible, true)
-  assert.equal([...timers.values()][0].delay, 5500)
-  feedback.hold(); assert.equal(timers.size, 0)
-  feedback.resume(); assert.equal(timers.size, 1)
-  const expire = [...timers.values()][0].callback
-  expire(); assert.equal(visible, false); assert.equal(dismissals, 1)
-  time += 6000; feedback.update(''); feedback.update('连接失败')
-  assert.equal(visible, false); assert.equal(timers.size, 0)
-  feedback.update('新问题'); assert.equal(visible, true)
-  feedback.dismiss(); assert.equal(visible, false)
-  time += 31000; feedback.update('连接失败'); assert.equal(visible, true)
-  feedback.dispose(); assert.equal(timers.size, 0)
-  feedback.update('退出后迟到的提示'); assert.equal(timers.size, 0)
 })

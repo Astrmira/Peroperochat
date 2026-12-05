@@ -25,6 +25,40 @@ jobs:
         with:
           ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
 
+      - name: 核对版本与发布标签的源码
+        id: version
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -er '.version' src-tauri/tauri.conf.json)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ "$(jq -er '.version' package.json)" != "$VERSION" ]; then
+            echo "::error::应用版本元数据不一致。"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "$TAG" ]; then
+            echo "::error::发布标签与应用版本不一致。"
+            exit 1
+          fi
+          SOURCE_SHA=$(git rev-parse 'HEAD^{commit}')
+          TAG_OBJECT=$SOURCE_SHA
+          EXISTING=$(git ls-remote --refs origin "refs/tags/$TAG")
+          if [ -n "$EXISTING" ]; then
+            git fetch --no-tags --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+            TAG_OBJECT=$(git rev-parse "refs/tags/$TAG")
+            if [ "$(git rev-parse "${TAG_OBJECT}^{commit}")" != "$SOURCE_SHA" ]; then
+              echo "::error::$TAG 已指向其他提交。请指定该标签重建，或为当前源码升级版本。"
+              exit 1
+            fi
+          elif [ -n "$RELEASE_TAG" ]; then
+            echo "::error::指定的发布标签已不存在。"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "tag_object=$TAG_OBJECT" >> "$GITHUB_OUTPUT"
+
       - name: Install system dependencies
         run: |
           sudo apt-get update
@@ -133,25 +167,6 @@ jobs:
         env:
           CI: true
 
-      - name: Read version from tauri.conf.json
-        id: version
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
-        run: |
-          set -euo pipefail
-          VERSION=$(jq -er '.version' src-tauri/tauri.conf.json)
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ "$(node -p "require('./package.json').version")" != "$VERSION" ]; then
-            echo "::error::应用版本元数据不一致。"
-            exit 1
-          fi
-          if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "v$VERSION" ]; then
-            echo "::error::发布标签与应用版本不一致。"
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "发布版本：$VERSION"
-
       - name: 配置 Gradle 的 Maven Central 镜像
         run: |
           init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
@@ -227,14 +242,19 @@ jobs:
             PeroperoChat-signing-certificate.sha256
           if-no-files-found: error
 
+      - name: 固定已验签安装包的源码标签
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+          TAG_OBJECT: ${{ steps.version.outputs.tag_object }}
+        # 保留附注标签的原对象；构建期间若有其他提交占用此标签，普通推送会拒绝覆盖。
+        run: git push origin "$TAG_OBJECT:refs/tags/$TAG"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           name: PeroperoChat v${{ steps.version.outputs.version }}
           # 手动触发时 ref_name 是分支名，发布标签统一使用应用版本。
           tag_name: v${{ steps.version.outputs.version }}
-          # 已有标签直接按标签发布；从分支首次创建标签时才需指定目标提交。
-          target_commitish: ${{ github.ref_type == 'branch' && !inputs.release_tag && github.sha || '' }}
           body: |
             ## PeroperoChat v${{ steps.version.outputs.version }}
 

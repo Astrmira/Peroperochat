@@ -6,6 +6,11 @@ use super::{chat_tools::ToolSession,context,diary,model_config,react,repository,
 pub struct ConversationService<'a> {
     pub db:&'a DbState,pub runtime:&'a ChatRuntime,pub agents:&'a Value,pub config:&'a Value,pub settings:&'a super::provider::ModelSettings,
 }
+
+pub(super) fn input_outcome(error: ChatError, user_id: Option<i64>) -> ChatError {
+    if user_id.is_some() { error.with_outcome("input_persisted") } else { error }
+}
+
 impl ConversationService<'_> {
     pub async fn execute(&self,request:TurnRequest,on_event:impl Fn(ChatEvent),state:impl Fn(&str,&str)->ChatResult<Value>)->ChatResult<TurnResult> {
         let mut lease=self.runtime.reserve(&request.thread_id,&request.request_id)?;
@@ -14,12 +19,28 @@ impl ConversationService<'_> {
 
     pub(super) async fn execute_reserved(&self,request:TurnRequest,cancel:&mut tokio::sync::watch::Receiver<bool>,
         on_event:impl Fn(ChatEvent),state:impl Fn(&str,&str)->ChatResult<Value>)->ChatResult<TurnResult> {
+        let request_id = request.request_id.clone();
+        let mut user_id = None;
+        let result = self.complete_reserved(request, cancel, &mut user_id, on_event, state).await
+            .and_then(|(message, state)| self.snapshot_result(request_id, message, state));
+        result.map_err(|error| input_outcome(error, user_id))
+    }
+
+    pub(super) fn snapshot_result(&self, request_id: String, message: Message, state: Value) -> ChatResult<TurnResult> {
+        let snapshot = repository::snapshot(&*db_lock(self.db)?, &message.thread_id)?;
+        Ok(TurnResult { request_id, message, snapshot, state })
+    }
+
+    pub(super) async fn complete_reserved(&self,request:TurnRequest,cancel:&mut tokio::sync::watch::Receiver<bool>,
+        user_id:&mut Option<i64>, on_event:impl Fn(ChatEvent),state:impl Fn(&str,&str)->ChatResult<Value>)->ChatResult<(Message,Value)> {
         if uuid::Uuid::parse_str(&request.request_id).is_err() { return Err(ChatError::new("INVALID_INPUT","请求身份无效")); }
         if *cancel.borrow() { return Err(ChatError::new("CANCELLED","已停止回复")); }
         let agent=self.agents.get(&request.agent_id).ok_or_else(||ChatError::new("AGENT_NOT_FOUND","角色不存在"))?;
-        let cached={ let conn=db_lock(self.db)?;
-            repository::existing_turn(&conn,&request)?.map(|message|repository::snapshot(&conn,&request.thread_id).map(|snapshot|(message,snapshot))).transpose()? };
-        if let Some((message,snapshot))=cached { return Ok(TurnResult { request_id:request.request_id,message,snapshot,state:state(&request.agent_id,"")? }); }
+        let cached=repository::existing_turn(&*db_lock(self.db)?,&request)?;
+        if let Some((message,stored_user_id))=cached {
+            *user_id=stored_user_id;
+            return Ok((message,state(&request.agent_id,"")?));
+        }
         model_config::validate(self.settings)?;
         if self.settings.model.trim().is_empty() || self.settings.model.contains("请先") { return Err(ChatError::new("INVALID_CONFIG","请先在设置中选择模型")); }
         let (prepared,model,mut manifest)={
@@ -33,10 +54,13 @@ impl ConversationService<'_> {
             };
             let thread=repository::thread(&conn,&request.thread_id)?;
             let prepared=repository::prepare_turn(&mut conn,&request,agent["name"].as_str().unwrap_or(&request.agent_id))?;
+            // 输入与轮次已在同一事务提交，即使随后编译提示词失败也须报告已保存。
+            *user_id=prepared.user.as_ref().map(|message|message.id);
             let tool_tokens=if self.settings.tools_enabled { context::estimated_tokens(&json!(super::chat_tools::definitions()).to_string()) } else { 0 };
             let budget=self.settings.context_window.saturating_sub(self.settings.max_tokens+tool_tokens+512);
             let compiled=context::compile(&conn,context::ContextInput { thread:&thread,agent_id:&request.agent_id,identity:self.agents,config:self.config,
-                current:&prepared.current_input,before_id:prepared.before_id,rounds:self.settings.memory_rounds,budget,diary:&diary });
+                current:&prepared.current_input,before_id:prepared.before_id,continuation_pair:request.reply_to_message_id.map(|_|prepared.assistant.pair_id.as_str()),
+                rounds:self.settings.memory_rounds,budget,diary:&diary });
             match compiled { Ok((model,mut manifest))=> {manifest["diaryUnavailable"]=json!(diary_unavailable);(prepared,model,manifest)},Err(error)=> { repository::finish_turn(&mut conn,&request,&prepared,"",Some(&error),&json!({}))?;return Err(error); } }
         };
         let emit=|kind:&str,message:Option<Message>,content:Option<String>|on_event(ChatEvent { request_id:request.request_id.clone(),thread_id:request.thread_id.clone(),agent_id:request.agent_id.clone(),
@@ -95,7 +119,6 @@ impl ConversationService<'_> {
             eprintln!("回复已提交，日记索引等待恢复：{}",error.message);projection["diarySyncPending"]=json!(true);
         }
         emit("done",Some(message.clone()),None);
-        let snapshot=repository::snapshot(&*db_lock(self.db)?,&request.thread_id)?;
-        Ok(TurnResult { request_id:request.request_id,message,snapshot,state:projection })
+        Ok((message,projection))
     }
 }

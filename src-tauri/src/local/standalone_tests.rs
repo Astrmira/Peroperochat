@@ -239,10 +239,10 @@ fn four_stream_protocols_reassemble_tools_and_keep_signatures() {
 fn context_preserves_current_once_and_reports_budget_without_running_templates() {
     let db=state();let conn=db.conn.lock().unwrap();let thread=repository::thread(&conn,"desktop:pero").unwrap();let agents=agents();
     let input=json!("{{不执行}} 当前输入");let config=json!({});
-    let (messages,manifest)=super::context::compile(&conn,super::context::ContextInput {thread:&thread,agent_id:"pero",identity:&agents,config:&config,current:&input,before_id:None,rounds:40,budget:4000,diary:&[]}).unwrap();
+    let (messages,manifest)=super::context::compile(&conn,super::context::ContextInput {thread:&thread,agent_id:"pero",identity:&agents,config:&config,current:&input,before_id:None,continuation_pair:None,rounds:40,budget:4000,diary:&[]}).unwrap();
     assert_eq!(messages.iter().filter(|m|m.content==input).count(),1);assert!(messages[0].content.as_str().unwrap().contains("工具"));
     assert!(manifest["estimatedTokens"].as_u64().unwrap()<=4000);
-    assert!(super::context::compile(&conn,super::context::ContextInput {thread:&thread,agent_id:"pero",identity:&agents,config:&config,current:&input,before_id:None,rounds:40,budget:5,diary:&[]}).is_err());
+    assert!(super::context::compile(&conn,super::context::ContextInput {thread:&thread,agent_id:"pero",identity:&agents,config:&config,current:&input,before_id:None,continuation_pair:None,rounds:40,budget:5,diary:&[]}).is_err());
 }
 
 #[tokio::test]

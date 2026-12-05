@@ -46,6 +46,11 @@
 
           <div v-if="busy && !rows.some(row => row.surface.state === 'open')" class="remote-execution-status" role="status"><span class="remote-status-dot" /><span>{{ t('正在等待回复…', [], 'execution') }}</span><ElapsedTime :started-at="waitingStart" :prefix="t('已等待', [], 'execution')" /></div>
           <div v-if="pendingForThread.length" class="remote-pending-summary"><RoomIcon name="help" /><span>{{ t('有 {0} 条消息正在同步发送状态', [pendingForThread.length]) }}</span><button @click="pending = pendingForThread[0]; drawer = 'pending'">{{ t('查看') }}</button></div>
+          <div v-for="item in visibleFailedDrafts" :key="item.requestId" class="remote-pending-summary">
+            <RoomIcon name="edit" /><span>{{ t('未送达：{0}', [item.content.draft.slice(0, 48)]) }}</span>
+            <button type="button" :disabled="!!sending || recoveringOutgoing || composerOccupied" :title="composerOccupied ? t('请先处理输入框中的草稿') : undefined" @click="updateOutgoingDraft(item, 'restore')">{{ t('恢复输入') }}</button>
+            <button type="button" :disabled="recoveringOutgoing" @click="updateOutgoingDraft(item, 'discard')">{{ t('丢弃') }}</button>
+          </div>
         </template>
       </div>
       <Transition name="soft-float"><button v-if="selection && (!atEnd || historyWindow)" class="remote-jump-latest" @click="latest"><RoomIcon name="down" />{{ busy && !historyWindow ? t('回复还在继续 · 回到底部') : t('回到最新') }}</button></Transition>
@@ -53,10 +58,10 @@
       <div v-if="selection" ref="composerDock" class="chat-composer-dock">
       <RemoteQueue v-if="queueReady" ref="queuePanel" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :visible="tab === 'chat'" @updated="refreshConversation" @pending="showManagementPending" />
       <form class="chat-composer" @submit.prevent="send">
-        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending" :attach-disabled="!online || !verified || uploading || attachments.length >= 5" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @attach="fileInput?.click()" @actions="drawer = 'actions'" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
-        <div v-if="workspaceContext" class="remote-draft-attachments"><span><RoomIcon name="files" />{{ t('工作台') }} · {{ workspaceContextLabel }}<button type="button" :aria-label="t('移除工作台引用')" @click="workspaceContext = null; draftChanged()"><RoomIcon name="close" /></button></span></div>
-        <div v-if="attachments.length" class="remote-draft-attachments"><span v-for="(file, index) in attachments" :key="file.id"><RoomIcon name="document" />{{ file.name }}<button type="button" :aria-label="t('移除附件 {0}', [file.name])" @click="attachments.splice(index, 1); draftChanged()"><RoomIcon name="close" /></button></span></div>
-        <div class="chat-input-line"><button type="button" class="chat-pill-action chat-pill-plus" :class="{ 'is-open': composerTools?.trayOpen }" :aria-expanded="!!composerTools?.trayOpen" :aria-label="t('更多工具与附件')" @click="composerTools?.toggleTray()"><RoomIcon name="plus" /></button><textarea ref="composer" v-model="draft" :disabled="!sessionReady" rows="1" maxlength="131072" :placeholder="t('消息')" @focus="composerTools?.closeTray()" @input="draftChanged" @keydown="composeKey" /><button v-if="busy" type="button" class="chat-send is-stop" :aria-label="t('停止远程回复')" :disabled="stopping || !online || sending?.phase === 'preparing'" @click="stop"><RoomIcon name="stop" /></button><button v-if="canSend" type="submit" class="chat-send" :disabled="!canSend" :aria-label="busy ? t('加入消息队列') : t('发送消息')"><RoomIcon name="send" /></button><button v-else-if="!busy" type="button" class="chat-pill-action chat-pill-voice" :disabled="!online || !verified || uploading || !!sending" :aria-label="t('语音输入')" @click="drawer = 'voice-input'"><RoomIcon name="mic" /></button></div>
+        <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending || recoveringOutgoing" :attach-disabled="!online || !verified || uploading || recoveringOutgoing || sending?.phase === 'preparing' || attachments.length >= 5" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @attach="fileInput?.click()" @actions="drawer = 'actions'" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
+        <div v-if="workspaceContext" class="remote-draft-attachments"><span><RoomIcon name="files" />{{ t('工作台') }} · {{ workspaceContextLabel }}<button type="button" :disabled="recoveringOutgoing || sending?.phase === 'preparing'" :aria-label="t('移除工作台引用')" @click="workspaceContext = null; draftChanged()"><RoomIcon name="close" /></button></span></div>
+        <div v-if="attachments.length" class="remote-draft-attachments"><span v-for="(file, index) in attachments" :key="file.id"><RoomIcon name="document" />{{ file.name }}<button type="button" :disabled="recoveringOutgoing || sending?.phase === 'preparing'" :aria-label="t('移除附件 {0}', [file.name])" @click="attachments.splice(index, 1); draftChanged()"><RoomIcon name="close" /></button></span></div>
+        <div class="chat-input-line"><button type="button" class="chat-pill-action chat-pill-plus" :class="{ 'is-open': composerTools?.trayOpen }" :aria-expanded="!!composerTools?.trayOpen" :aria-label="t('更多工具与附件')" @click="composerTools?.toggleTray()"><RoomIcon name="plus" /></button><textarea ref="composer" v-model="draft" :readonly="recoveringOutgoing || sending?.phase === 'preparing'" :disabled="!sessionReady" rows="1" maxlength="131072" :placeholder="t('消息')" @focus="composerTools?.closeTray()" @input="draftChanged" @keydown="composeKey" /><button v-if="busy" type="button" class="chat-send is-stop" :aria-label="t('停止远程回复')" :disabled="stopping || !online || sending?.phase === 'preparing'" @click="stop"><RoomIcon name="stop" /></button><button v-if="canSend" type="submit" class="chat-send" :disabled="!canSend" :aria-label="busy ? t('加入消息队列') : t('发送消息')"><RoomIcon name="send" /></button><button v-else-if="!busy" type="button" class="chat-pill-action chat-pill-voice" :disabled="!online || !verified || uploading || !!sending" :aria-label="t('语音输入')" @click="drawer = 'voice-input'"><RoomIcon name="mic" /></button></div>
         <p v-if="uploading" class="chat-input-status" role="status">{{ t('附件上传中…') }}</p>
         <p v-else-if="!online || (!verified && !loading) || agent?.isEnabled === false" class="chat-input-status" role="status">{{ !online ? t('暂时离线，草稿会保留。') : agent?.isEnabled === false ? t('角色已停用，仍可阅读对话。') : t('对话尚未连上，暂时不能发送。') }}<button v-if="online && !verified && agent?.isEnabled !== false" type="button" @click="verifySelected">{{ t('重新连接') }}</button></p>
         </RemoteComposerTools>
@@ -65,7 +70,7 @@
       </div>
     </section></Transition>
 
-    <Transition name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage" @after-enter="restorePagePosition"><section v-if="visitedPages.includes('conversations')" v-show="tab === 'conversations'" class="remote-section-body workspace-page phase-conversation-page" data-page="conversations" :inert="tab !== 'conversations' ? true : undefined"><RemoteConversationHub ref="conversationHub" :active="tab === 'conversations'" :inbox-count="inboxCount" @inbox="changeTab('inbox')" :agent-id="selection?.agentId || remoteState.activeAgentId" @single="prepareSingleList" @create="createConversation" @pending="showManagementPending" @resource="openResource"><template #single><button v-if="recoveredDrafts.length" class="room-secondary-button" @click="recoveryPreview = null; recoveryNotice = ''; drawer = 'draft-recoveries'"><RoomIcon name="edit" />{{ t('保留的草稿') }} · {{ recoveredDrafts.length }}</button><label v-if="remoteState.agents.length > 8" class="phase-search"><RoomIcon name="search" /><input v-model="agentSearch" :placeholder="t('查找角色')" :aria-label="t('查找角色')" /></label><div class="phase-agent-picker"><button v-for="item in visibleAgents" :key="item.id" :class="{ selected: pickerAgent === item.id }" :aria-pressed="pickerAgent === item.id" @click="pickerAgent = item.id; threadPage = 1; loadThreads()"><RemoteAvatar :id="item.id" :label="item.name" fit="contain" /><span class="phase-agent-name">{{ item.name }}</span></button></div><div class="remote-list-toolbar"><button type="button" class="room-text-button" :disabled="!online || creating || !pickerAgent" @click="openMainConversation"><RoomIcon name="home" />{{ t('主会话') }}</button><button class="room-text-button" :disabled="!online || creating || !pickerAgent" @click="createConversation"><RoomIcon name="plus" />{{ t(hasThreadKinds ? '新建侧会话' : '新建会话') }}</button><button class="room-icon-button" :disabled="threadLoading" :aria-label="t('刷新')" @click="loadThreads"><RoomIcon name="refresh" /></button></div><RemoteFeedback :message="threadError" /><p v-if="threadLoading && !threads.length" class="phase-empty">{{ t('正在读取…') }}</p><p v-else-if="!threads.length" class="phase-empty">{{ t('这里还没有消息') }}</p><RemoteThreadList :threads="threads" :first-page="threadPage === 1" :agents="remoteState.agents" :agent-id="pickerAgent" :selected-id="selection?.threadId" :online="online" :disabled="mutating || navigationPending" @open="selectConversation({ threadId: $event.id, agentId: $event.agentId || pickerAgent, title: $event.title || t('新的对话') })" @manage="openThreadActions" /><div v-if="threadPage > 1 || moreThreads" class="remote-pagination"><button :disabled="threadLoading || threadPage === 1" @click="threadPage--; loadThreads()">{{ t('上一页') }}</button><span>{{ threadPage }}</span><button :disabled="threadLoading || !moreThreads" @click="threadPage++; loadThreads()">{{ t('下一页') }}</button></div></template></RemoteConversationHub></section></Transition>
+    <Transition name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage" @after-enter="restorePagePosition"><section v-if="visitedPages.includes('conversations')" v-show="tab === 'conversations'" class="remote-section-body workspace-page phase-conversation-page" data-page="conversations" :inert="tab !== 'conversations' ? true : undefined"><RemoteConversationHub ref="conversationHub" :active="tab === 'conversations'" :inbox-count="inboxCount" @inbox="changeTab('inbox')" :agent-id="selection?.agentId || remoteState.activeAgentId" @single="prepareSingleList" @create="createConversation" @pending="showManagementPending" @resource="openResource"><template #single><button v-if="allRecoveredDrafts.length" class="room-secondary-button" @click="recoveryPreview = null; recoveryNotice = ''; drawer = 'draft-recoveries'"><RoomIcon name="edit" />{{ t('保留的草稿') }} · {{ allRecoveredDrafts.length }}</button><label v-if="remoteState.agents.length > 8" class="phase-search"><RoomIcon name="search" /><input v-model="agentSearch" :placeholder="t('查找角色')" :aria-label="t('查找角色')" /></label><div class="phase-agent-picker"><button v-for="item in visibleAgents" :key="item.id" :class="{ selected: pickerAgent === item.id }" :aria-pressed="pickerAgent === item.id" @click="pickerAgent = item.id; threadPage = 1; loadThreads()"><RemoteAvatar :id="item.id" :label="item.name" fit="contain" /><span class="phase-agent-name">{{ item.name }}</span></button></div><div class="remote-list-toolbar"><button type="button" class="room-text-button" :disabled="!online || creating || !pickerAgent" @click="openMainConversation"><RoomIcon name="home" />{{ t('主会话') }}</button><button class="room-text-button" :disabled="!online || creating || !pickerAgent" @click="createConversation"><RoomIcon name="plus" />{{ t(hasThreadKinds ? '新建侧会话' : '新建会话') }}</button><button class="room-icon-button" :disabled="threadLoading" :aria-label="t('刷新')" @click="loadThreads"><RoomIcon name="refresh" /></button></div><RemoteFeedback :message="threadError" /><p v-if="threadLoading && !threads.length" class="phase-empty">{{ t('正在读取…') }}</p><p v-else-if="!threads.length" class="phase-empty">{{ t('这里还没有消息') }}</p><RemoteThreadList :threads="threads" :first-page="threadPage === 1" :agents="remoteState.agents" :agent-id="pickerAgent" :selected-id="selection?.threadId" :online="online" :disabled="mutating || navigationPending" @open="selectConversation({ threadId: $event.id, agentId: $event.agentId || pickerAgent, title: $event.title || t('新的对话') })" @manage="openThreadActions" /><div v-if="threadPage > 1 || moreThreads" class="remote-pagination"><button :disabled="threadLoading || threadPage === 1" @click="threadPage--; loadThreads()">{{ t('上一页') }}</button><span>{{ threadPage }}</span><button :disabled="threadLoading || !moreThreads" @click="threadPage++; loadThreads()">{{ t('下一页') }}</button></div></template></RemoteConversationHub></section></Transition>
 <Transition name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage" @after-enter="restorePagePosition">    <div v-if="tab === 'manage'" class="remote-section-body workspace-page" data-page="manage"><RemoteManager ref="manager" :key="`${selection?.agentId || remoteState.activeAgentId}:${selection?.threadId}`" :agent-id="selection?.agentId || remoteState.activeAgentId" :thread-id="selection?.threadId" :initial-section="managementSection" :initial-category="managementCategory" @category-change="managementCategory = $event" @connections="drawer = 'connections'" @section-change="managementSection = $event" @ready="restoreManagementPosition" @pending="showManagementPending" @resource="openResource" @thread="fromReference" @context="useWorkbenchContext" @tasks="changeTab('tasks')" @appearance="drawer = 'appearance'" /></div></Transition>
     <Transition v-for="pageId in ['tasks', 'library', 'inbox']" :key="pageId" name="workspace-page" @before-leave="deactivatePage" @before-enter="activatePage"><section v-if="visitedPages.includes(pageId)" v-show="tab === pageId" class="remote-section-body workspace-page" :data-page="pageId" :inert="tab !== pageId ? true : undefined"><RemoteTaskHub v-if="pageId === 'tasks'" :ref="setTaskHub" :active="tab === 'tasks' && !detail && !drawer && !resource" :agent-id="selection?.agentId || remoteState.activeAgentId" :thread-id="selection?.threadId" @manage="openManagement" @detail="detail = $event" @thread="fromReference" @pending="taskPending" @create-task="drawer = 'dispatch'" /><RemoteCollection v-else :initial-source="pageId === 'library' ? librarySource : 'files'" @source-change="pageId === 'library' && (librarySource = $event)" :active="tab === pageId" :kind="pageId" :agent-id="selection?.agentId || remoteState.activeAgentId" :thread-id="selection?.threadId" @manage="openManagement" @resource="openResource" @detail="detail = $event" @thread="fromReference" @pending="pending = $event; drawer = 'pending'" @create-task="drawer = 'dispatch'" /></section></Transition>
     </div>
@@ -74,8 +79,13 @@
     <RoomDrawer v-if="drawer === 'appearance'" variant="page" :title="t('显示偏好')" :subtitle="t('界面主题')" :tone="tone" @close="drawer = null"><RemoteAppearance :display="display" :character="appearance" :agent="agent" :ready="themeReady" :saving="themeSaving" :save-error="themeError" :save-character="saveCharacter" @change="changeDisplay" @save="persistTheme" /></RoomDrawer>
     <RoomDrawer v-if="drawer === 'draft-recoveries'" :title="recoveryPreview?.title || t('保留的草稿')" :tone="tone" :busy="recoveryBusy" @close="drawer = null; recoveryPreview = null; recoveryNotice = ''; error = ''">
       <RemoteFeedback :message="error" /><RemoteFeedback :message="recoveryNotice" tone="success" />
-      <template v-if="!recoveryPreview"><p class="remote-help">{{ t('原会话已不可用，未发送的内容留在这里。') }}</p><div class="remote-record-list"><button v-for="item in recoveredDrafts" :key="JSON.stringify([item.agentId, item.threadId])" class="remote-record" :disabled="recoveryBusy" @click="openRecoveredDraft(item)"><RoomIcon name="edit" /><span><strong>{{ item.title || t('保留的草稿') }}</strong><small>{{ remoteState.agents.find(agent => agent.id === item.agentId)?.name || t('角色') }}</small></span><RoomIcon name="next" /></button></div><p v-if="!recoveredDrafts.length" class="room-empty">{{ t('没有保留的草稿') }}</p></template>
-      <template v-else><button class="room-text-button" @click="recoveryPreview = null; recoveryNotice = ''"><RoomIcon name="back" />{{ t('返回') }}</button><textarea v-if="recoveryPreview.draft" class="remote-recovered-draft" :value="recoveryPreview.draft" :aria-label="t('保留的草稿')" rows="8" readonly /><p v-else class="remote-help">{{ t('文字已发送或清空。') }}</p><p v-if="recoveryPreview.attachments.length" class="remote-help">{{ t('原附件请在新会话中重新添加。') }}<span v-for="item in recoveryPreview.attachments" :key="item.id"> · {{ item.name }}</span></p><div class="remote-purpose-actions"><button class="room-primary-button" :disabled="!recoveryPreview.draft" @click="copyRecoveredDraft"><RoomIcon name="copy" />{{ t('复制文字') }}</button><button class="room-text-button" :disabled="recoveryBusy" @click="removeRecoveredDraft">{{ t('移出列表') }}</button></div></template>
+      <template v-if="!recoveryPreview"><div class="remote-record-list"><button v-for="item in allRecoveredDrafts" :key="item.requestId || JSON.stringify([item.agentId, item.threadId])" class="remote-record" :disabled="recoveryBusy" @click="openRecoveredDraft(item)"><RoomIcon name="edit" /><span><strong>{{ item.requestId ? t('未送达：{0}', [item.excerpt]) : item.title || t('保留的草稿') }}</strong><small>{{ remoteState.agents.find(agent => agent.id === item.agentId)?.name || t('角色') }}</small></span><RoomIcon name="next" /></button></div><p v-if="!allRecoveredDrafts.length" class="room-empty">{{ t('没有保留的草稿') }}</p></template>
+      <template v-else><button class="room-text-button" @click="recoveryPreview = null; recoveryNotice = ''"><RoomIcon name="back" />{{ t('返回') }}</button><textarea v-if="recoveryPreview.draft" class="remote-recovered-draft" :value="recoveryPreview.draft" :aria-label="t('保留的草稿')" rows="8" readonly /><p v-else class="remote-help">{{ t('文字已发送或清空。') }}</p><p v-if="recoveryPreview.attachments.length" class="remote-help">{{ t('原附件请在新会话中重新添加。') }}<span v-for="item in recoveryPreview.attachments" :key="item.id"> · {{ item.name }}</span></p><div v-if="recoveryPreview.workspaceContext" class="remote-help">
+        <strong>{{ t('工作台') }}</strong>
+        <p v-if="recoveryPreview.workspaceContext.filePath">{{ recoveryPreview.workspaceContext.filePath }}</p>
+        <p v-if="recoveryPreview.workspaceContext.terminalId">{{ t('终端 {0}', [recoveryPreview.workspaceContext.terminalId]) }}</p>
+        <p v-if="recoveryPreview.workspaceContext.selection">{{ recoveryPreview.workspaceContext.selection.text }}</p>
+</div><div class="remote-purpose-actions"><button class="room-primary-button" :disabled="!recoveryPreview.draft" @click="copyRecoveredDraft"><RoomIcon name="copy" />{{ t('复制文字') }}</button><button class="room-text-button" :disabled="recoveryBusy" @click="removeRecoveredDraft">{{ t(recoveryPreview.requestId ? '丢弃' : '移出列表') }}</button></div></template>
     </RoomDrawer>
     <RoomDrawer v-if="drawer === 'art'" :title="agent?.name || t('角色展示')" :subtitle="t('CG 与角色资料')" :tone="tone" @close="drawer = null"><img v-if="cg" class="remote-cg-full" :src="cg" :alt="t('{0}的 CG', [agent?.name || t('角色')])" /><RemoteAvatar v-else class="remote-cg-avatar" :id="agent?.id" :label="agent?.name" /><p class="remote-help">{{ characterState?.vibe || characterState?.mood || agent?.description || t('这个角色尚未提供 CG，可以在本机显示偏好中选择图片。') }}</p><button class="room-text-button" @click="drawer = 'appearance'">{{ t('调整角色展示') }}</button></RoomDrawer>
     <RoomDrawer v-if="drawer === 'dispatch'" :title="taskText('新任务')" :tone="tone" :busy="dispatching" @close="drawer = null">
@@ -158,7 +168,7 @@
     <RoomDrawer v-if="drawer === 'pending' && pending" :title="t(pending.context?.kind === 'chat' ? '消息发送状态' : '操作状态')" :subtitle="t(pending.context?.kind === 'chat' ? '连接恢复后会自动同步' : '暂时没有收到服务端回执。')" :tone="tone" :busy="reviewing" @close="drawer = null">
       <p v-if="pending.context?.operation" class="remote-notice">{{ managementOperationLabel(pending.context.operation) }}</p>
       <p class="remote-help">{{ pending.context?.input?.content || pending.context?.input?.instruction || t('暂时没有收到服务端回执。') }}</p>
-      <RemoteFeedback :message="error" /><RemoteFeedback :message="remoteState.pendingError" />
+      <RemoteFeedback :message="error" /><RemoteFeedback :message="remoteState.pendingError || remotePendingRequests.get(pending.requestId)?.reconcileError" />
       <div class="remote-actions">
         <button v-if="pending.context?.input?.threadId" type="button" class="room-secondary-button" :disabled="reviewing" @click="fromReference({ threadId: pending.context.input.threadId, agentId: pending.context.input.agentId || selection?.agentId }); drawer = null">{{ t('查看对应会话') }}</button>
         <button type="button" class="room-secondary-button" :disabled="reviewing || !online" @click="reconcile">{{ t('刷新状态') }}</button>
@@ -294,6 +304,12 @@ const emptySession = () => ({ draft: '', attachments: [], anchor: null, offset: 
 let reading = emptySession(), disposed = false, version = 0, listVersion = 0, suppressScroll = false, draftTimer = null, scrollTimer = null, opening = null, verificationTimer = null, projectionTimer = null, readingVersion = 0, scrollRestore = 0
 let stageObserver = null, dockObserver = null, copyTimer = null, retiringSelection = null, recoveryWrites = Promise.resolve(), restoringHome = false
 const recoveredDrafts = ref([]), recoveryPreview = ref(null), recoveryBusy = ref(false), recoveryNotice = ref(''), recoveryError = ref(''), retirementError = ref(null)
+const outgoingDraftIndex = ref([]), allRecoveredDrafts = computed(() => [...recoveredDrafts.value, ...outgoingDraftIndex.value])
+const failedDrafts = ref([]), recoveringOutgoing = ref(false), checkingPreviousSend = ref(false)
+const composerOccupied = computed(() => !!draft.value || !!attachments.value.length || !!workspaceContext.value)
+const visibleFailedDrafts = computed(() => failedDrafts.value.filter(item => item.threadId === selection.value?.threadId && item.agentId === selection.value?.agentId && item.requestId !== sending.value?.observationId))
+let failedDraftRead = 0, recoveryIndexRead = 0
+let outgoingPreparation = null
 const observedFrames = new Set()
 const online = computed(() => remoteState.connection === 'online')
 watch(() => [tab.value, selection.value?.threadId], () => stopRemoteSpeech())
@@ -323,7 +339,7 @@ const waitingStart = computed(() => queueSnapshot.value?.items?.find(item => ite
   ?? [...remoteExecutions.values()].find(item => item.threadId === selection.value?.threadId && item.state === 'observing' && item.startedAt)?.startedAt)
 const busy = computed(() => !!selection.value && (!!serverExecution.value || queueSnapshot.value?.active || queueSnapshot.value?.items?.some(item => item.state === 'running') || sending.value?.threadId === selection.value.threadId || [...remoteExecutions.values()].some(item => item.threadId === selection.value.threadId && item.state === 'observing')))
 // 会话核验通过即可发送；模型切换等后台设置不锁死输入框，消息投影仍在读取时由队列回执与临时气泡衔接。
-const canSend = computed(() => online.value && verified.value && !remoteUnavailableThreads.has(selection.value?.threadId) && agent.value?.isEnabled !== false && !sending.value && !changingInteraction.value && !uploading.value && !!draft.value.trim())
+const canSend = computed(() => online.value && verified.value && !remoteUnavailableThreads.has(selection.value?.threadId) && agent.value?.isEnabled !== false && !sending.value && !recoveringOutgoing.value && !checkingPreviousSend.value && !changingInteraction.value && !uploading.value && !!draft.value.trim())
 const visibleAgents = computed(() => { const keyword = agentSearch.value.trim().toLowerCase(); return remoteState.agents.filter(item => !keyword || `${item.name} ${item.id}`.toLowerCase().includes(keyword)) })
 const threads = computed(() => remoteItems(threadQuery.value && remoteViews.get(JSON.stringify(threadQuery.value))?.data))
 const hasThreadKinds = computed(() => threads.value.some(item => ['main', 'side'].includes(item.threadKind)))
@@ -590,6 +606,33 @@ function handleBubbleMenuSelect(actionId) {
 }
 function query(cursor = null) { return { kind: 'conversation', id: selection.value.threadId, pageSize: remoteConversationPageSize, beforeCursor: cursor } }
 function sessionScope(item = selection.value) { return { kind: 'session', agentId: item.agentId, threadId: item.threadId } }
+function outgoingScope(item) { return { kind: 'outgoing_drafts', agentId: item.agentId, threadId: item.threadId } }
+async function loadFailedDrafts() {
+  const item = selection.value, request = ++failedDraftRead
+  if (!item) return
+  try {
+    const saved = await readPresentation(outgoingScope(item), token)
+    if (!disposed && request === failedDraftRead) failedDrafts.value = saved || []
+  } catch (failure) { if (!disposed && request === failedDraftRead) error.value = failure.message }
+}
+async function updateOutgoingDraft(item, action) {
+  if (recoveringOutgoing.value || item.threadId !== selection.value?.threadId || item.agentId !== selection.value?.agentId) return
+  if (action === 'restore' && (composerOccupied.value || sending.value)) return
+  const request = version
+  recoveringOutgoing.value = true
+  try {
+    // 恢复时原生会在同一事务中检查当前草稿并移交内容。
+    if (action === 'restore') await saveReading()
+    await writePresentation(outgoingScope(item), { action, requestId: item.requestId }, token)
+    if (action === 'restore') {
+      const saved = await readPresentation(sessionScope(item), token); guard(request)
+      reading = saved; draft.value = saved.draft; attachments.value = saved.attachments; workspaceContext.value = saved.workspaceContext || null
+      resizeComposer()
+    }
+    guard(request); await loadFailedDrafts()
+  } catch (failure) { if (!disposed && request === version) error.value = failure.message }
+  finally { recoveringOutgoing.value = false }
+}
 function captureReading() {
   const list = transcript.value
   if (!list || !selection.value || suppressScroll || tab.value !== 'chat') return
@@ -599,6 +642,10 @@ function captureReading() {
   atEnd.value = end
 }
 async function persistCurrent() {
+  if (recoveringOutgoing.value || sending.value?.phase === 'preparing' && sending.value.threadId === selection.value?.threadId) return
+  return saveReading()
+}
+async function saveReading() {
   clearTimeout(draftTimer); clearTimeout(scrollTimer)
   if (!selection.value || !sessionReady.value) return
   guard(); captureReading()
@@ -608,7 +655,7 @@ async function persistCurrent() {
 }
 function setTaskHub(value) { taskHub.value = value }
 function taskPending(value) { if (value) { pending.value = value; drawer.value = 'pending' } else showManagementPending() }
-async function preparePageLeave() { await composerTools.value?.prepareLeave?.(); await detailPanel.value?.prepareLeave?.(); queuePanel.value?.prepareLeave?.(); await manager.value?.prepareLeave?.(); if (tab.value === 'conversations') await conversationHub.value?.prepareLeave?.(); if (tab.value === 'tasks') await taskHub.value?.prepareLeave?.() }
+async function preparePageLeave() { await outgoingPreparation; await composerTools.value?.prepareLeave?.(); await detailPanel.value?.prepareLeave?.(); queuePanel.value?.prepareLeave?.(); await manager.value?.prepareLeave?.(); if (tab.value === 'conversations') await conversationHub.value?.prepareLeave?.(); if (tab.value === 'tasks') await taskHub.value?.prepareLeave?.() }
 async function prepareModeSwitch() {
   await preparePageLeave()
   if (uploading.value || dispatching.value || mutating.value || changingInteraction.value) throw new Error('当前操作尚未完成，请稍后再切换运行模式')
@@ -639,8 +686,13 @@ async function restoreScroll(saved = reading) {
   await nextTick(); if (restore === scrollRestore) suppressScroll = false
 }
 async function loadDraftRecoveries() {
-  try { const values = await readPresentation({ kind: 'draft_recoveries' }, token); guard(); recoveredDrafts.value = values || []; recoveryError.value = '' }
-  catch { if (!disposed) { try { assertToken(token, 'remote'); recoveryError.value = t('暂时没能读取保留的草稿。') } catch { /* 旧连接不影响当前界面。 */ } } }
+  const request = ++recoveryIndexRead
+  try {
+    const [values, outgoing] = await Promise.all([readPresentation({ kind: 'draft_recoveries' }, token), readPresentation({ kind: 'outgoing_draft_index' }, token)])
+    guard(); if (request !== recoveryIndexRead) return
+    recoveredDrafts.value = values || []; outgoingDraftIndex.value = outgoing || []; recoveryError.value = ''
+  }
+  catch { if (!disposed && request === recoveryIndexRead) { try { assertToken(token, 'remote'); recoveryError.value = t('暂时没能读取保留的草稿。') } catch { /* 旧连接不影响当前界面。 */ } } }
 }
 function updateDraftRecoveries(update) {
   const operation = recoveryWrites.catch(() => {}).then(async () => {
@@ -655,7 +707,15 @@ function updateDraftRecoveries(update) {
 async function openRecoveredDraft(item) {
   if (recoveryBusy.value) return
   recoveryBusy.value = true; recoveryNotice.value = ''; error.value = ''
-  try { const saved = await readPresentation(sessionScope(item), token); guard(); recoveryPreview.value = { ...item, draft: saved?.draft || '', attachments: saved?.attachments || [] } }
+  try {
+    let saved
+    if (item.requestId) {
+      const requests = await readPresentation(outgoingScope(item), token)
+      saved = requests?.find(value => value.requestId === item.requestId)?.content
+      if (!saved) { await loadDraftRecoveries(); return }
+    } else saved = await readPresentation(sessionScope(item), token)
+    guard(); recoveryPreview.value = { ...item, draft: saved?.draft || '', attachments: saved?.attachments || [], workspaceContext: saved?.workspaceContext || null }
+  }
   catch (failure) { if (!disposed) error.value = failure.message }
   finally { if (!disposed) recoveryBusy.value = false }
 }
@@ -666,7 +726,13 @@ async function copyRecoveredDraft() {
 async function removeRecoveredDraft() {
   if (!recoveryPreview.value || recoveryBusy.value) return
   recoveryBusy.value = true; const item = recoveryPreview.value
-  try { await updateDraftRecoveries(values => values.filter(value => value.agentId !== item.agentId || value.threadId !== item.threadId)); recoveryPreview.value = null }
+  try {
+    if (item.requestId) {
+      await writePresentation(outgoingScope(item), { action: 'discard', requestId: item.requestId }, token)
+      await loadDraftRecoveries(); if (selection.value?.threadId === item.threadId) await loadFailedDrafts()
+    } else await updateDraftRecoveries(values => values.filter(value => value.agentId !== item.agentId || value.threadId !== item.threadId))
+    recoveryPreview.value = null
+  }
   catch (failure) { if (!disposed) error.value = failure.message }
   finally { if (!disposed) recoveryBusy.value = false }
 }
@@ -730,6 +796,7 @@ async function selectConversation(item) {
       const [saved, character] = await Promise.all([readPresentation(sessionScope(item), token), readPresentation({ kind: 'character', agentId: item.agentId }, token)])
       guard(request)
       reading = saved || emptySession(); draft.value = reading.draft; attachments.value = reading.attachments || []; workspaceContext.value = reading.workspaceContext || null; atEnd.value = reading.atEnd; historyWindow.value = !!reading.cursor; sessionReady.value = true
+      loadFailedDrafts()
       Object.assign(appearance, defaultCharacterAppearance(), character || {}, { expanded: false })
       rememberHome(request)
       const currentQuery = query(reading.atEnd ? null : reading.cursor)
@@ -870,6 +937,7 @@ async function changeTab(value, { fromHistory = false, replace = false } = {}) {
     navDirection.value = order.indexOf(value) < order.indexOf(previous) ? 'backward' : 'forward'
     if (oldPage?.contains(document.activeElement)) blurActiveElement()
     tab.value = value
+    if (value === 'conversations') loadDraftRecoveries()
     if (value === 'chat') { await restoreScroll(reading); guard(request); if (online.value) refreshConversation() }
     return true
   } catch (failure) { if (!disposed && failure.code !== 'UI_CANCELLED') error.value = failure.message; return false }
@@ -1014,36 +1082,59 @@ async function send() {
   if (!canSend.value) return
   const request = version, item = { ...selection.value }, content = draft.value, files = attachments.value.map(file => ({ ...file })), imageRecognition = imageMode.value, workspaceReference = workspaceContext.value ? JSON.parse(JSON.stringify(workspaceContext.value)) : null
   error.value = ''
-  const previousSend = remotePendingRequests.get(reading.sendRequestId)
-  const observationId = previousSend?.state === 'unknown' ? reading.sendRequestId : crypto.randomUUID()
+  if (reading.sendRequestId) {
+    const previousId = reading.sendRequestId, previousEdit = reading.editId
+    checkingPreviousSend.value = true
+    try {
+      await refreshRemotePendingRequests(); guard(request)
+      if (reading.editId !== previousEdit) return
+      const previous = remotePendingRequests.get(previousId)
+      if (previous) { pending.value = previous; drawer.value = 'pending'; return }
+      const saved = await readPresentation(sessionScope(item), token); guard(request)
+      if (reading.editId !== previousEdit) return
+      if (saved && saved.editId !== previousEdit && saved.sendRequestId === null) {
+        reading = saved; draft.value = saved.draft; attachments.value = saved.attachments; workspaceContext.value = saved.workspaceContext || null
+        return
+      }
+    } catch (failure) { if (!disposed && request === version) error.value = failure.message; return }
+    finally { checkingPreviousSend.value = false }
+  }
+  const observationId = crypto.randomUUID()
   const editId = reading.editId || crypto.randomUUID()
+  reading.editId = editId
   const input = { ...(Number.isSafeInteger(selectedThread.value.generation) ? { expectedGeneration: selectedThread.value.generation } : {}), threadId: item.threadId, agentId: item.agentId, content, attachmentIds: files.map(file => file.id), imageMode: imageRecognition, workspaceContext: workspaceReference }
   const outgoing = stageRemoteChat({ ...input, attachments: files }, observationId)
-  sending.value = { observationId, threadId: item.threadId, content, attachments: files, startedAt: Date.now(), phase: 'observing' }
-  reading.editId = editId; reading.sendRequestId = observationId
+  sending.value = { observationId, threadId: item.threadId, content, attachments: files, startedAt: Date.now(), phase: 'preparing' }
+  clearTimeout(draftTimer); clearTimeout(scrollTimer); captureReading()
+  const session = { ...reading, editId, draft: content, attachments: files, workspaceContext: workspaceReference }
+  let prepared = false
   try {
-    // 同步截取带发送标记的草稿快照后，后台异步落盘，立即发起网络提交不再等待本地 SQLite I/O。
-    persistCurrent().catch(() => {})
-    draft.value = ''; attachments.value = []; workspaceContext.value = null; resizeComposer()
-    if (historyWindow.value) latest()
-    guard(request)
-    await sendRemoteChat(input, { requestId: observationId }); guard(request)
-    if (reading.editId === editId) {
-      reading.sendRequestId = null; reading.editId = crypto.randomUUID(); persistLater()
+    // 输入以独立身份落盘后再交给网络，离开、重启或编辑下一条都能找回未送达的原文。
+    outgoingPreparation = writePresentation(outgoingScope(item), { action: 'remember', requestId: observationId, session }, token)
+    try { await outgoingPreparation } finally { outgoingPreparation = null }
+    prepared = true
+    if (!disposed && request === version && reading.editId === session.editId) {
+      draft.value = ''; attachments.value = []; workspaceContext.value = null
+      reading.sendRequestId = null; resizeComposer()
+      if (historyWindow.value) latest()
     }
+    sending.value.phase = 'observing'
+    assertToken(token, 'remote')
+    await sendRemoteChat(input, { requestId: observationId })
+    // 本机保存的成功回执本身也会隐藏并回收副本，清理失败不改变已送达状态。
+    writePresentation(outgoingScope(item), { action: 'discard', requestId: observationId }, token).catch(() => {})
   } catch (failure) {
-    if (!disposed && request === version) {
-      error.value = failure.message
-      if (['not_sent', 'rejected', 'failed'].includes(failure.outcome)) {
-        remoteOutgoingMessages.delete(observationId)
-        const resetDuringSend = Number.isSafeInteger(input.expectedGeneration) && remoteThreadGenerations.get(item.threadId) > input.expectedGeneration
-        if ((reading.editId === editId || resetDuringSend) && !draft.value.trim() && !attachments.value.length) {
-          draft.value = content; attachments.value = files; workspaceContext.value = workspaceReference; draftChanged()
-        }
-      } else Object.assign(outgoing, { state: 'unknown', error: failure.message })
+    if (!prepared || ['not_sent', 'rejected', 'failed'].includes(failure.outcome)) {
+      if (remoteOutgoingMessages.get(observationId) === outgoing) remoteOutgoingMessages.delete(observationId)
+      if (prepared) await writePresentation(outgoingScope(item), { action: 'not_sent', requestId: observationId }, token).catch(() => {})
+      if (!prepared && !disposed && request === version) persistLater()
     }
+    else Object.assign(outgoing, { state: 'unknown', error: failure.message })
+    if (!disposed && request === version) error.value = failure.message
   } finally {
     if (!disposed && sending.value?.observationId === observationId) sending.value = null
+    if (!disposed && selection.value?.threadId === item.threadId) loadFailedDrafts()
+    if (!disposed && tab.value === 'conversations') loadDraftRecoveries()
     if (!disposed && request === version && atEnd.value) contentResized()
   }
 }
@@ -1154,13 +1245,18 @@ async function retryPendingChat() {
   reviewing.value = true; error.value = ''
   try {
     await reconcileRemotePendingRequests(); guard(request)
-    if (remotePendingRequests.has(item.requestId)) {
-      await sendRemoteChat(item.context.input, { requestId: item.requestId }); guard(request)
+    if (remotePendingRequests.get(item.requestId)?.state === 'unknown') {
+      const input = item.context.input, saved = await readPresentation(sessionScope(input), token)
+      const files = (input.attachmentIds || []).map(id => saved?.attachments?.find(file => file.id === id) || { id, name: id })
+      const session = { ...emptySession(), draft: input.content, attachments: files, workspaceContext: input.workspaceContext || null }
+      await writePresentation(outgoingScope(input), { action: 'remember', retry: true, requestId: item.requestId, session }, token)
+      assertToken(token, 'remote')
+      await sendRemoteChat(input, { requestId: item.requestId }); guard(request)
     }
     if (selection.value) await refreshConversation()
     guard(request); drawer.value = null
   } catch (failure) { if (!disposed && request === version) error.value = failure.message }
-  finally { if (!disposed) reviewing.value = false }
+  finally { if (!disposed) { reviewing.value = false; loadFailedDrafts() } }
 }
 async function dismissPending() {
   if (!pending.value || reviewing.value) return
@@ -1207,6 +1303,7 @@ async function consumeNotificationOpen() {
 }
 async function resume() {
   if (document.hidden || disposed) return
+  if (selection.value) loadFailedDrafts()
   focusRemoteThread(verified.value && ['chat', 'home'].includes(tab.value) ? selection.value?.threadId : null)
   const request = version, item = selection.value ? { ...selection.value } : null, editId = reading.editId
   try {
@@ -1240,6 +1337,8 @@ const childDrawers = ['rename', 'delete', 'reset-main'], drawerParent = ref(null
 watch(drawer, (value, previous) => { if (childDrawers.includes(value)) { if (['actions', 'thread-manage'].includes(previous)) drawerParent.value = previous } else drawerParent.value = null })
 function closeChildDrawer() { drawer.value = drawerParent.value; drawerParent.value = null }
 watch(() => [...remotePendingRequests.keys()].join('|'), async () => {
+  if (tab.value === 'conversations') loadDraftRecoveries()
+  if (sessionReady.value && selection.value) loadFailedDrafts()
   if (!sessionReady.value || !selection.value || !reading.sendRequestId || remotePendingRequests.has(reading.sendRequestId)) return
   const request = version, editId = reading.editId
   try {
@@ -1373,7 +1472,7 @@ onBeforeUnmount(() => {
   stageObserver?.disconnect(); dockObserver?.disconnect(); document.documentElement.style.removeProperty('--app-feedback-lift'); clearTimeout(copyTimer)
   if (contentFrame !== null) cancelAnimationFrame(contentFrame)
   clearTimeout(draftTimer); clearTimeout(scrollTimer); clearTimeout(verificationTimer); clearTimeout(projectionTimer)
-  if (selection.value && sessionReady.value) { captureReading(); writePresentation(sessionScope(), { ...reading, workspaceContext: workspaceContext.value, draft: draft.value, attachments: attachments.value.map(file => ({ id: file.id, name: file.name })) }, token).catch(() => {}) }
+  persistCurrent().catch(() => {})
   disposed = true; version++; listVersion++; document.removeEventListener('visibilitychange', visibility)
   window.removeEventListener('online', resume); window.removeEventListener('focus', resume); window.removeEventListener('pageshow', resume); window.removeEventListener('pagehide', saveOnHide)
 })

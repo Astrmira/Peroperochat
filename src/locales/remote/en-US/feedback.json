@@ -3,5 +3,9 @@
   "服务器证书有变化，请到连接选项中核对。": "The server certificate changed. Check it in connection options.",
   "请先在连接选项中核对服务器证书。": "Check the server certificate in connection options first.",
   "服务器证书已过期或尚未生效，请检查证书和手机时间。": "The server certificate has expired or is not yet valid. Check the certificate and your device clock.",
-  "无法读取此服务器的证书，请检查服务配置。": "Could not read this server certificate. Check the server settings."
+  "无法读取此服务器的证书，请检查服务配置。": "Could not read this server certificate. Check the server settings.",
+  "未送达：{0}": "Not sent: {0}",
+  "丢弃": "Discard",
+  "请先处理输入框中的草稿": "Send or clear your current draft first.",
+  "请先处理未送达的消息，再继续发送": "Recover or discard unsent messages before sending more."
 }

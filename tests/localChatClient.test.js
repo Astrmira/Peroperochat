@@ -90,3 +90,23 @@ test('展示过滤器隐藏协议残片且保留普通 HTML 与代码', () => {
   assert.equal(display.timestamp, 123)
   assert.equal(message.content, '')
 })
+
+test('取消失败但发送完成时保留已写入输入的结果', async () => {
+  const controller = new AbortController()
+  const started = deferred()
+  const completion = deferred()
+  const client = createLocalChatClient({
+    uuid: () => '当前请求',
+    listen: async () => () => {},
+    invoke: async name => {
+      if (name === 'local_cancel_chat') throw new Error('取消请求失败')
+      started.resolve()
+      return completion.promise
+    },
+  })
+  const result = client.turn({ threadId: 'desktop:pero', content: '原问题' }, { signal: controller.signal })
+  await started.promise
+  controller.abort()
+  completion.resolve({ message: { id: 7 } })
+  await assert.rejects(result, { message: '取消请求失败', outcome: 'input_persisted' })
+})

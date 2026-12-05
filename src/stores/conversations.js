@@ -149,7 +149,7 @@ export function useLocalConversation(channel = 'desktop') {
     } catch (error) {
       clearTimeout(frameTimer)
       frameTimer = null
-      error.persisted = started
+      error.persisted = error.outcome === 'input_persisted' || started
       entry.messages = entry.messages.filter(message => message.pendingRequestId !== requestId)
       try { await refresh(entry, agentId, channel, true) }
       catch (refreshError) { console.error('恢复聊天记录失败：', refreshError) }

@@ -3,6 +3,7 @@ use std::path::Path;
 use rusqlite::{Connection,OptionalExtension};
 use serde_json::{json,Value};
 use crate::{local::types::*,mode::{self,Token,Target}};
+pub(super) use super::cache::connection_at as connection;
 
 pub(super) fn root(path:&str)->ChatResult<&Path> {
     let path=Path::new(path);
@@ -10,11 +11,6 @@ pub(super) fn root(path:&str)->ChatResult<&Path> {
         return Err(ChatError::new("MODE_INACTIVE","后台运行控制尚未初始化"));
     }
     Ok(path)
-}
-fn table(conn:&Connection)->ChatResult<()> {
-    conn.execute_batch("CREATE TABLE IF NOT EXISTS notification_runtime(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,blocked TEXT NOT NULL DEFAULT '',state TEXT NOT NULL DEFAULT 'stopped',updated INTEGER NOT NULL DEFAULT 0,visible_until INTEGER NOT NULL DEFAULT 0,launch TEXT);
-        INSERT OR IGNORE INTO notification_runtime(id) VALUES(1);")?;
-    super::notifications::table(conn)
 }
 pub(super) fn gate(root:&Path,expected:Option<&Token>)->ChatResult<mode::Gate> {
     let gate=mode::lock_existing(&root.join("control/runtime.sqlite"),expected,false)?;
@@ -28,9 +24,6 @@ pub(super) fn profile(gate:&mode::Gate)->ChatResult<super::profiles::Profile> {
     let profile:super::profiles::Profile=serde_json::from_str(&raw).map_err(|_|super::inactive())?;
     if profile.id!=*profile_id {return Err(super::inactive());}
     Ok(profile)
-}
-pub(super) fn connection(root:&Path,token:&Token)->ChatResult<Connection> {
-    let conn=super::cache::connection_at(root,token)?;table(&conn)?;Ok(conn)
 }
 fn enabled(conn:&Connection)->ChatResult<bool> {
     Ok(conn.query_row("SELECT enabled=1 AND blocked='' FROM notification_runtime WHERE id=1",[],|r|r.get(0))?)

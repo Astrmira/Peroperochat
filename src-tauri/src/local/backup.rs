@@ -37,12 +37,41 @@ fn read_memories(conn: &Connection) -> ChatResult<Vec<Memory>> {
 }
 
 #[tauri::command]
-pub fn local_export_data(app: AppHandle, db: tauri::State<DbState>, runtime: tauri::State<ChatRuntime>, mode_token:crate::mode::Token) -> ChatResult<Value> {
+pub fn local_export_data(db: tauri::State<DbState>, runtime: tauri::State<ChatRuntime>, mode_token:crate::mode::Token) -> ChatResult<Value> {
     crate::mode::LOCAL_TOKEN.sync_scope(mode_token, || {
     let _lease = runtime.maintenance()?;
-    let agents = identity::agents(&app)?;
-    let conn = db_lock(&db)?;
-    let config: BTreeMap<String,Value> = serde_json::from_value(identity::snapshot_in(&conn)?).map_err(|_| invalid())?;
+    let backup = {
+        let mut conn = db_lock(&db)?;
+        let tx = conn.transaction()?;
+        let data = read_backup(&tx)?;
+        tx.commit()?;
+        data
+    };
+    let backup = validate_backup(backup)?;
+    serde_json::to_value(backup).map_err(|_| ChatError::new("STORAGE_ERROR","无法生成备份"))
+    })
+}
+
+fn check_capacity(messages: usize, config: usize, memories: usize, revisions: usize) -> ChatResult<()> {
+    for (name, count, limit) in [("消息", messages, 100_000), ("配置", config, 10_000),
+        ("记忆", memories, 100_000), ("消息修订", revisions, 100_000)] {
+        if count > limit {
+            return Err(ChatError::new("BACKUP_LIMIT", format!("{name}共 {count} 条，超过当前备份格式的上限 {limit} 条。请保留原数据。")));
+        }
+    }
+    Ok(())
+}
+
+fn read_backup(conn: &Connection) -> ChatResult<Backup> {
+    // 在同一快照内先检查数量，避免读取最终无法恢复的大表。
+    let (messages, config, memories, revisions) = conn.query_row(
+        "SELECT (SELECT COUNT(*) FROM chat_messages), (SELECT COUNT(*) FROM local_configs),
+                (SELECT COUNT(*) FROM memories), (SELECT COUNT(*) FROM chat_message_revisions)",
+        [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+    check_capacity(messages, config, memories, revisions)?;
+    let config = identity::snapshot_in(conn)?;
+    let agents = identity::agents_from(&config)?;
+    let config = serde_json::from_value(config).map_err(|_| invalid())?;
     let threads = {
         let mut stmt = conn.prepare("SELECT id,agent_id,channel FROM chat_threads")?;
         let rows = stmt.query_map([], |r| Ok(Thread { id:r.get(0)?,agent_id:r.get(1)?,channel:r.get(2)? }))?;
@@ -69,18 +98,15 @@ pub fn local_export_data(app: AppHandle, db: tauri::State<DbState>, runtime: tau
         let rows = stmt.query_map([], |r| Ok(Revision { message_id:r.get(0)?,revision:r.get(1)?,content:r.get(2)?,reasoning:r.get(3)?,usage:serde_json::from_str(&r.get::<_,String>(4)?).unwrap_or(json!({})),tool_timeline:serde_json::from_str(&r.get::<_,String>(5)?).unwrap_or_default() }))?;
         rows.collect::<Result<Vec<_>,_>>()?
     };
-    serde_json::to_value(Backup { version:"2.0".into(),config,agents,
-        threads,messages,memories:read_memories(&conn)?,reminders,topics,revisions })
-        .map_err(|_| ChatError::new("STORAGE_ERROR","无法生成备份"))
-
-    })
+    Ok(Backup { version:"2.0".into(),config,agents,
+        threads,messages,memories:read_memories(conn)?,reminders,topics,revisions })
 }
 
 fn invalid() -> ChatError { ChatError::new("INVALID_BACKUP","备份格式无效，当前数据未被修改") }
 
 fn parse_backup(data: Value) -> ChatResult<Backup> {
     let version = data.get("version").and_then(Value::as_str).ok_or_else(invalid)?;
-    let mut backup: Backup = if version == "2.0" {
+    let backup: Backup = if version == "2.0" {
         serde_json::from_value(data).map_err(|_| invalid())?
     } else if version == "1.0" {
         let agents = identity::normalize_agents(data.get("agents").cloned().ok_or_else(invalid)?)?;
@@ -131,8 +157,12 @@ fn parse_backup(data: Value) -> ChatResult<Backup> {
         }
         backup
     } else { return Err(invalid()); };
+    validate_backup(backup)
+}
+
+fn validate_backup(mut backup: Backup) -> ChatResult<Backup> {
+    check_capacity(backup.messages.len(), backup.config.len(), backup.memories.len(), backup.revisions.len())?;
     backup.agents = identity::normalize_agents(backup.agents)?;
-    if backup.messages.len()>100_000 || backup.config.len()>10_000 || backup.memories.len()>100_000 || backup.revisions.len()>100_000 { return Err(invalid()); }
     let threads: BTreeMap<_,_> = backup.threads.iter().map(|t| (t.id.clone(),t)).collect();
     if threads.len() != backup.threads.len() { return Err(invalid()); }
     for thread in &backup.threads {
@@ -182,6 +212,7 @@ fn parse_backup(data: Value) -> ChatResult<Backup> {
     if let Some(key) = backup.config.remove("ppc.apiKey") { backup.config.entry("api_key".into()).or_insert(key); }
     backup.config.remove("ppc.group.messages");
     backup.config.insert("ppc.agents".into(),json!(backup.agents.to_string()));
+    check_capacity(backup.messages.len(), backup.config.len(), backup.memories.len(), backup.revisions.len())?;
     let config=serde_json::to_value(&backup.config).map_err(|_|invalid())?;
     super::model_config::from_config(&config).map_err(|_|invalid())?;
     super::prompts::load(&config).map_err(|_|invalid())?;
@@ -226,8 +257,14 @@ fn write_backup(conn: &Connection, backup: &Backup) -> ChatResult<()> {
     Ok(())
 }
 
+fn maintenance_receipt(diary: ChatResult<()>, reminders: ChatResult<Value>) -> Value {
+    if let Err(error) = &diary { eprintln!("数据已提交，日记索引等待同步：{}", error.message); }
+    if let Err(error) = &reminders { eprintln!("数据已提交，系统提醒等待同步：{}", error.message); }
+    json!({"ok": true, "diarySyncPending": diary.is_err(), "reminderSyncPending": reminders.is_err()})
+}
+
 #[tauri::command]
-pub async fn local_import_data(app:AppHandle, db: tauri::State<'_,DbState>, runtime: tauri::State<'_,ChatRuntime>, data: Value, mode_token:crate::mode::Token) -> ChatResult<()> {
+pub async fn local_import_data(app:AppHandle, db: tauri::State<'_,DbState>, runtime: tauri::State<'_,ChatRuntime>, data: Value, mode_token:crate::mode::Token) -> ChatResult<Value> {
     crate::mode::LOCAL_TOKEN.scope(mode_token, async {
     let backup = parse_backup(data)?;
     let _lease = runtime.maintenance()?;
@@ -235,15 +272,14 @@ pub async fn local_import_data(app:AppHandle, db: tauri::State<'_,DbState>, runt
     let tx = conn.transaction()?;
     write_backup(&tx,&backup)?;
     tx.commit()?;
-    let result=db.diary.synchronize(&conn);drop(conn);
-    if let Err(error)=super::reminder_platform::synchronize(&app) {eprintln!("备份恢复后的系统提醒同步等待恢复：{}",error.message);}
-    result
+    let diary=db.diary.synchronize(&conn);drop(conn);
+    Ok(maintenance_receipt(diary, super::reminder_platform::synchronize(&app)))
 
     }).await
 }
 
 #[tauri::command]
-pub async fn local_reset_data(app:AppHandle, db: tauri::State<'_,DbState>, runtime: tauri::State<'_,ChatRuntime>, clear_config: bool, mode_token:crate::mode::Token) -> ChatResult<()> {
+pub async fn local_reset_data(app:AppHandle, db: tauri::State<'_,DbState>, runtime: tauri::State<'_,ChatRuntime>, clear_config: bool, mode_token:crate::mode::Token) -> ChatResult<Value> {
     crate::mode::LOCAL_TOKEN.scope(mode_token, async {
     let _lease = runtime.maintenance()?;
     let mut conn = db_lock(&db)?;
@@ -252,9 +288,8 @@ pub async fn local_reset_data(app:AppHandle, db: tauri::State<'_,DbState>, runti
     if clear_config { tx.execute("DELETE FROM local_configs",[])?; }
     else { identity::set_value_in(&tx,"ppc.conversation_count",&json!("0"))?; }
     tx.commit()?;
-    let result=db.diary.synchronize(&conn);drop(conn);
-    if let Err(error)=super::reminder_platform::synchronize(&app) {eprintln!("数据重置后的系统提醒取消等待恢复：{}",error.message);}
-    result
+    let diary=db.diary.synchronize(&conn);drop(conn);
+    Ok(maintenance_receipt(diary, super::reminder_platform::synchronize(&app)))
 
     }).await
 }
@@ -262,6 +297,52 @@ pub async fn local_reset_data(app:AppHandle, db: tauri::State<'_,DbState>, runti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_and_restore_share_capacity_and_keep_messages() {
+        let db = super::super::tests::state();
+        let mut conn = db.conn.lock().unwrap();
+        let saved = repository::insert_message(&conn, "desktop:pero", "第一轮", "user", "", "User",
+            &json!("需要保留的消息"), 1, "active").unwrap();
+        let tx = conn.transaction().unwrap();
+        let exported = validate_backup(read_backup(&tx).unwrap()).unwrap();
+        tx.commit().unwrap();
+        let restored = parse_backup(serde_json::to_value(exported).unwrap()).unwrap();
+        let tx = conn.transaction().unwrap();
+        write_backup(&tx, &restored).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(repository::message(&conn, saved.id).unwrap().content, saved.content);
+        assert!(check_capacity(100_000, 10_000, 100_000, 100_000).is_ok());
+        for (messages, config, memories, revisions) in [(100_001, 0, 0, 0), (0, 10_001, 0, 0),
+            (0, 0, 100_001, 0), (0, 0, 0, 100_001)] {
+            assert_eq!(check_capacity(messages, config, memories, revisions).unwrap_err().code, "BACKUP_LIMIT");
+        }
+        conn.execute_batch("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<100001)
+            INSERT INTO chat_messages(thread_id,pair_id,role,agent_id,name,content,timestamp,status)
+            SELECT 'desktop:pero','历史轮次','user','','User','\"\"',1,'deleted' FROM n").unwrap();
+        let error = read_backup(&conn).err().unwrap();
+        assert_eq!(error.code, "BACKUP_LIMIT");
+        assert!(error.message.contains("100002"));
+    }
+
+    #[test]
+    fn committed_import_retains_recoverable_index_work_after_failure() {
+        let db = super::super::tests::state();
+        let mut conn = db.conn.lock().unwrap();
+        let raw = json!({"version":"1.0","agents":{"pero":{"name":"佩洛"}},"messages":{"pero":[]},
+            "memories":{"pero":[{"id":2,"content":"待同步的日记","tags":[],"importance":5,"timestamp":2,
+                "type_":"event","source":"diary","agent_id":"pero"}]}});
+        let tx = conn.transaction().unwrap();
+        write_backup(&tx, &parse_backup(raw).unwrap()).unwrap();
+        tx.commit().unwrap();
+        // 程序文件无法充当索引目录，可稳定触发提交后的索引写入失败。
+        let unavailable = super::super::diary::DiaryStore::new(std::env::current_exe().unwrap());
+        let receipt = maintenance_receipt(unavailable.synchronize(&conn), Ok(Value::Null));
+        assert_eq!(receipt, json!({"ok":true,"diarySyncPending":true,"reminderSyncPending":false}));
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM memory_tdb_pending WHERE agent_id='pero'", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        db.diary.synchronize(&conn).unwrap();
+        assert_eq!(db.diary.query(&conn, "pero", &Default::default()).unwrap()[0].content, "待同步的日记");
+    }
     #[test]
     fn tool_timeline_survives_backup_restore_and_accepts_old_backups() {
         let db=super::super::tests::state();let mut conn=db.conn.lock().unwrap();

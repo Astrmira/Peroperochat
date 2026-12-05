@@ -2,7 +2,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
-use super::{conversation::ConversationService, db_lock, identity, repository, runtime::ChatRuntime, types::*};
+use super::{conversation::{ConversationService, input_outcome}, db_lock, identity, repository, runtime::ChatRuntime, types::*};
 use crate::db::DbState;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -88,31 +88,33 @@ pub async fn execute(service: &ConversationService<'_>, request: GroupRequest,
         }
     };
     let mut user_id = None;
-    let mut last = None;
-    for (agent_id, child_id) in plan {
-        let turn = TurnRequest { request_id:child_id,thread_id:request.thread_id.clone(),agent_id,
-            content:if user_id.is_none() { Some(request.content.clone()) } else { None },
-            reply_to_message_id:user_id,regenerate_message_id:None,ephemeral:false };
-        let outcome = service.execute_reserved(turn,&mut lease.cancel,|mut event| {
-            event.request_id = request.request_id.clone(); on_event(event);
-        },&state).await;
-        match outcome {
-            Ok(result) => {
-                user_id = result.snapshot.messages.iter().find(|m|m.role=="user" && m.pair_id==result.message.pair_id).map(|m|m.id);
-                if user_id.is_none() { return Err(ChatError::new("STORAGE_ERROR","群聊输入记录缺失")); }
-                last = Some(result);
-            }
-            Err(error) => {
-                db_lock(service.db)?.execute("UPDATE local_group_batches SET status='failed',error=?2 WHERE request_id=?1",
-                    params![request.request_id,serde_json::to_string(&error).unwrap()])?;
-                return Err(error);
+    let result = async {
+        let mut last = None;
+        for (agent_id, child_id) in plan {
+            let turn = TurnRequest { request_id:child_id,thread_id:request.thread_id.clone(),agent_id,
+                content:if user_id.is_none() { Some(request.content.clone()) } else { None },
+                reply_to_message_id:user_id,regenerate_message_id:None,ephemeral:false };
+            let outcome = service.complete_reserved(turn,&mut lease.cancel,&mut user_id,|mut event| {
+                event.request_id = request.request_id.clone(); on_event(event);
+            },&state).await;
+            match outcome {
+                Ok(result) => {
+                    if user_id.is_none() { return Err(ChatError::new("STORAGE_ERROR","群聊输入记录缺失")); }
+                    last = Some(result);
+                }
+                Err(error) => {
+                    let error = input_outcome(error, user_id);
+                    db_lock(service.db)?.execute("UPDATE local_group_batches SET status='failed',error=?2 WHERE request_id=?1",
+                        params![request.request_id,serde_json::to_string(&error).unwrap()])?;
+                    return Err(error);
+                }
             }
         }
-    }
-    db_lock(service.db)?.execute("UPDATE local_group_batches SET status='done' WHERE request_id=?1",[&request.request_id])?;
-    let mut result = last.ok_or_else(|| ChatError::new("INVALID_CONFIG","群聊没有可回复的角色"))?;
-    result.request_id = request.request_id;
-    Ok(result)
+        db_lock(service.db)?.execute("UPDATE local_group_batches SET status='done' WHERE request_id=?1",[&request.request_id])?;
+        let (message, state) = last.ok_or_else(|| ChatError::new("INVALID_CONFIG","群聊没有可回复的角色"))?;
+        service.snapshot_result(request.request_id, message, state)
+    }.await;
+    result.map_err(|error| input_outcome(error, user_id))
 }
 
 #[tauri::command]

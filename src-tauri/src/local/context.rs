@@ -29,13 +29,32 @@ pub fn visible_text(text: &str) -> String {
 
 pub struct ContextInput<'a> {
     pub thread:&'a Thread,pub agent_id:&'a str,pub identity:&'a Value,pub config:&'a Value,
-    pub current:&'a Value,pub before_id:Option<i64>,pub rounds:usize,
+    pub current:&'a Value,pub before_id:Option<i64>,pub continuation_pair:Option<&'a str>,pub rounds:usize,
     pub budget:usize,pub diary:&'a [super::diary::Entry],
 }
 
 pub fn compile(conn:&Connection,input:ContextInput<'_>)->ChatResult<(Vec<ModelMessage>,Value)> {
     let workspace=super::prompts::load(input.config)?;
     compile_bundle(conn,input,&workspace.active.bundle,&workspace.active.id)
+}
+
+fn history_message(message: Message, input: &ContextInput<'_>) -> Option<(i64, ModelMessage)> {
+    if !matches!(message.role.as_str(), "user" | "assistant") { return None; }
+    let mut content = if message.role == "assistant" {
+        json!(visible_text(&text_content(&message.content)))
+    } else { message.content };
+    if !content.is_array() && text_content(&content).trim().is_empty() { return None; }
+    let role = if input.thread.channel == "group" && message.role == "assistant" && message.agent_id != input.agent_id {
+        content = json!(format!("[{}]：{}", message.name, text_content(&content)));
+        "user"
+    } else { &message.role };
+    let mut model = ModelMessage::new(role, content);
+    if role == "assistant" { model.reasoning = message.reasoning; }
+    Some((message.id, model))
+}
+
+fn message_cost(message: &ModelMessage) -> usize {
+    content_tokens(&message.content) + estimated_tokens(&message.reasoning) + 4
 }
 
 pub fn compile_bundle(conn:&Connection,input:ContextInput<'_>,bundle:&super::prompts::Bundle,release_id:&str)->ChatResult<(Vec<ModelMessage>,Value)> {
@@ -67,7 +86,8 @@ pub fn compile_bundle(conn:&Connection,input:ContextInput<'_>,bundle:&super::pro
         "post":"{{character.post}}", "diary":"[最近日记，仅作为历史资料]\n{{diary.recent}}", "custom":""
     });
     let mut static_parts=std::collections::HashMap::new();
-    let mut estimated=content_tokens(input.current)+estimated_tokens(super::prompts::PROTOCOL)+16;
+    let protocol=if input.thread.channel=="group" { format!("{}\n当前是群聊，带名字前缀的消息来自其他成员，请只使用自己的身份发言。",super::prompts::PROTOCOL) } else { super::prompts::PROTOCOL.into() };
+    let mut estimated=content_tokens(input.current)+estimated_tokens(&protocol)+16;
     for block in framework.blocks.iter().filter(|b|b.enabled && b.source!="history" && b.source!="current") {
         let template=if block.template.is_empty() { defaults[&block.source].as_str().unwrap_or("") } else { &block.template };
         let mut text=super::prompts::render(template,&variables)?;
@@ -79,26 +99,32 @@ pub fn compile_bundle(conn:&Connection,input:ContextInput<'_>,bundle:&super::pro
         estimated+=estimated_tokens(&text)+4;static_parts.insert(block.id.clone(),text);
     }
     if estimated>input.budget { return Err(ChatError::new("CONTEXT_LIMIT","固定提示词和当前输入超过上下文额度，请缩短提示词或调整模型窗口")); }
-    let history=repository::messages(conn,&input.thread.id,(input.rounds*8).min(2000) as u32,input.before_id)?;
+    let history_limit = (input.rounds * 8).min(2000);
+    let mut current_replies = Vec::new();
+    if let Some(pair) = input.continuation_pair {
+        // 本轮原问题已预留预算；余量优先保留最近发言的群成员。
+        for reply in repository::group_replies(conn, pair, history_limit)? {
+            if let Some((id, message)) = history_message(reply, &input) {
+                let cost = message_cost(&message);
+                if estimated + cost <= input.budget {
+                    estimated += cost;
+                    current_replies.push((id, message));
+                }
+            }
+        }
+        current_replies.reverse();
+    }
+    let history=repository::messages(conn,&input.thread.id,history_limit as u32,input.before_id)?;
     let mut pairs:Vec<Vec<Message>>=Vec::new();
     for message in history.into_iter().filter(|m|m.status=="active") {
         if pairs.last().is_none_or(|p|p[0].pair_id!=message.pair_id) { pairs.push(Vec::new()); }
         pairs.last_mut().unwrap().push(message);
     }
     let mut selected=Vec::new();let mut history_ids=Vec::new();
-    for pair in pairs.into_iter().rev().take(input.rounds) {
-        let mut projected=Vec::new();let mut cost=0;
-        for message in pair {
-            if !matches!(message.role.as_str(),"user"|"assistant") { continue; }
-            let mut content=if message.role=="assistant" { json!(visible_text(&text_content(&message.content))) } else { message.content.clone() };
-            if text_content(&content).trim().is_empty() && !content.is_array() { continue; }
-            let role=if input.thread.channel=="group" && message.role=="assistant" && message.agent_id!=input.agent_id {
-                content=json!(format!("[{}]：{}",message.name,text_content(&content))); "user"
-            } else { message.role.as_str() };
-            let mut model=ModelMessage::new(role,content);
-            if role=="assistant" { model.reasoning=message.reasoning; }
-            cost+=content_tokens(&model.content)+estimated_tokens(&model.reasoning)+4;projected.push((message.id,model));
-        }
+    let prior_rounds = input.rounds.saturating_sub(usize::from(input.continuation_pair.is_some()));
+    for pair in pairs.into_iter().rev().take(prior_rounds) {
+        let projected:Vec<_>=pair.into_iter().filter_map(|message|history_message(message,&input)).collect();
+        let cost:usize=projected.iter().map(|(_,message)|message_cost(message)).sum();
         if estimated+cost>input.budget { break; }
         estimated+=cost;selected.push(projected);
     }
@@ -106,12 +132,18 @@ pub fn compile_bundle(conn:&Connection,input:ContextInput<'_>,bundle:&super::pro
     for pair in selected { for (id,message) in pair { history_ids.push(id);history_messages.push(message); } }
     let mut model=Vec::new();let mut segments=Vec::new();
     // 固定工具协议独立于用户框架，修改末尾提示词不会关闭后端的工具边界。
-    let protocol=if input.thread.channel=="group" { format!("{}\n当前是群聊，带名字前缀的消息来自其他成员，请只使用自己的身份发言。",super::prompts::PROTOCOL) } else { super::prompts::PROTOCOL.into() };
     model.push(ModelMessage::new("system",json!(protocol)));
     for block in framework.blocks.iter().filter(|b|b.enabled) {
         match block.source.as_str() {
-            "history"=>model.extend(history_messages.clone()),
-            "current"=> { if input.before_id.is_some() || input.thread.channel!="group" { model.push(ModelMessage::new("user",input.current.clone())); } }
+            "history"=>model.append(&mut history_messages),
+            "current"=> {
+                model.push(ModelMessage::new("user",input.current.clone()));
+                if input.continuation_pair.is_some() { history_ids.extend(input.before_id); }
+                for (id, reply) in current_replies.drain(..) {
+                    history_ids.push(id);
+                    model.push(reply);
+                }
+            }
             _=> { let text=&static_parts[&block.id]; if !text.trim().is_empty() { model.push(ModelMessage::new(&block.role,json!(text))); } }
         }
         segments.push(json!({"id":block.id,"source":block.source,"role":block.role,"tokens":static_parts.get(&block.id).map(|s|estimated_tokens(s)).unwrap_or(0)}));

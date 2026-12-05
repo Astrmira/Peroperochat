@@ -135,6 +135,13 @@ pub fn snapshot(conn: &Connection, thread_id: &str) -> ChatResult<Snapshot> {
     Ok(Snapshot { thread: thread(conn, thread_id)?, messages: messages(conn, thread_id, 10000, None)? })
 }
 
+pub fn group_replies(conn: &Connection, pair_id: &str, limit: usize) -> ChatResult<Vec<Message>> {
+    let mut stmt = conn.prepare("SELECT * FROM chat_messages WHERE thread_id=?1 AND pair_id=?2
+        AND role='assistant' AND status='active' ORDER BY id DESC LIMIT ?3")?;
+    let rows = stmt.query_map(params![FAMILY_THREAD, pair_id, limit], map_message)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn insert_message(conn: &Connection, thread_id: &str, pair_id: &str, role: &str, agent_id: &str,
     name: &str, content: &Value, timestamp: i64, status: &str) -> ChatResult<Message> {
@@ -179,7 +186,8 @@ pub fn prepare_turn(conn: &mut Connection, request: &TurnRequest, name: &str) ->
             if user.thread_id != request.thread_id || user.role != "user" || user.status != "active" {
                 return Err(ChatError::new("INVALID_INPUT", "群聊输入不存在"));
             }
-            (Some(user.clone()), user.content, user.pair_id, None)
+            let before_id = Some(user.id);
+            (Some(user.clone()), user.content, user.pair_id, before_id)
         } else {
             let input = request.content.clone().unwrap();
             validate_content(&input)?;
@@ -262,15 +270,15 @@ fn fingerprint(request:&TurnRequest)->String {
     format!("{:x}",Sha256::digest(serde_json::to_vec(&canonical).unwrap_or_default()))
 }
 
-pub fn existing_turn(conn:&Connection,request:&TurnRequest)->ChatResult<Option<Message>> {
-    let existing:Option<(String,String,String,i64,Option<String>,Option<i64>)>=conn.query_row("SELECT thread_id,agent_id,status,assistant_message_id,fingerprint,assistant_revision FROM chat_turns WHERE request_id=?1",
-        [&request.request_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))).optional()?;
+pub fn existing_turn(conn:&Connection,request:&TurnRequest)->ChatResult<Option<(Message,Option<i64>)>> {
+    let existing:Option<(String,String,String,i64,Option<String>,Option<i64>,Option<i64>)>=conn.query_row("SELECT thread_id,agent_id,status,assistant_message_id,fingerprint,assistant_revision,user_message_id FROM chat_turns WHERE request_id=?1",
+        [&request.request_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?,r.get(6)?))).optional()?;
     match existing {
         None=>Ok(None),
-        Some((thread,agent,status,id,hash,revision)) if thread==request.thread_id && agent==request.agent_id && status=="completed" && hash.as_deref()==Some(&fingerprint(request))=> {
+        Some((thread,agent,status,id,hash,revision,user_id)) if thread==request.thread_id && agent==request.agent_id && status=="completed" && hash.as_deref()==Some(&fingerprint(request))=> {
             let message=message(conn,id)?;
             if message.status!="active" || revision!=Some(message.revision) { return Err(ChatError::new("REQUEST_EXISTS","原回复已删除或变更，不能重放该请求")); }
-            Ok(Some(message))
+            Ok(Some((message,user_id)))
         }
         Some(_)=>Err(ChatError::new("REQUEST_EXISTS","请求身份已使用、内容不匹配或已中断，请重新发送")),
     }

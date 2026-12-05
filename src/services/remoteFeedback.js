@@ -47,21 +47,3 @@ export function presentRemoteError(error) {
   error.message = remoteFeedbackMessage(error)
   return error
 }
-
-export function createRemoteFeedbackLifecycle({ show, dismissed = () => {}, duration = () => 5500, now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
-  let timer = null, lastText = '', lastShownAt = 0, visible = false, disposed = false
-  function hold() { if (timer !== null) cancel(timer); timer = null }
-  function dismiss() { hold(); if (!visible || disposed) return; visible = false; show(false); dismissed() }
-  function resume() { hold(); if (visible && !disposed) timer = schedule(dismiss, duration()) }
-  return {
-    update(text) {
-      hold()
-      if (disposed) return
-      // 自动刷新反复遇到同一问题时不重新弹出，避免轮询让提示一直占屏。
-      if (!text || text === lastText && now() - lastShownAt < 30000) { visible = false; show(false); return }
-      lastText = text; lastShownAt = now(); visible = true; show(true); resume()
-    },
-    hold, resume, dismiss,
-    dispose() { hold(); disposed = true; visible = false },
-  }
-}

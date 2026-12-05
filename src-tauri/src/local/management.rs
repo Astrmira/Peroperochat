@@ -67,7 +67,7 @@ pub fn local_prompt_preview(app:AppHandle,agent_id:String,channel:String,content
     let diary=db.diary.query(&conn,&agent_id,&diary::Query {limit:8,..Default::default()})?;
     let tool_tokens=if settings.tools_enabled {context::estimated_tokens(&json!(super::chat_tools::definitions()).to_string())} else {0};
     let (messages,manifest)=context::compile_bundle(&conn,context::ContextInput {thread:&thread,agent_id:&agent_id,identity:&agents,config:&config,
-        current:&content,before_id:Some(i64::MAX),rounds:settings.memory_rounds,diary:&diary,budget:settings.context_window.saturating_sub(settings.max_tokens+tool_tokens+512)},
+        current:&content,before_id:Some(i64::MAX),continuation_pair:None,rounds:settings.memory_rounds,diary:&diary,budget:settings.context_window.saturating_sub(settings.max_tokens+tool_tokens+512)},
         if draft {&workspace.draft} else {&workspace.active.bundle},if draft {"draft"} else {&workspace.active.id})?;
     Ok(json!({"messages":messages,"manifest":manifest,"tools":if settings.tools_enabled {super::chat_tools::definitions()} else {Vec::new()}}))
 

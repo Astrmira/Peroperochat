@@ -77,7 +77,7 @@ object ReminderScheduler {
         if (!ReminderBridge.active(context)) { suspend(context); return status(context).put("background", false) }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = try { JSONObject(prefs.getString("jobs", "{}") ?: "{}") } catch (_: Exception) { JSONObject() }
-        val plan = ReminderBridge.execute(context, "plan") as JSONObject
+        val plan = ReminderBridge.execute(context, "plan", JSONObject().put("force", force)) as JSONObject
         val modeToken = plan.getJSONObject("modeToken")
         val jobs = plan.getJSONArray("jobs")
         val cancellations = plan.getJSONArray("cancellations")

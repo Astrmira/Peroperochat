@@ -63,7 +63,15 @@ export function recordTitle(item) { const value = String(item?.name || item?.tit
 export async function downloadData(data, name = 'infos-export.json') {
   const content = JSON.stringify(data, null, 2)
   const file = new File([content], name, { type: 'application/json' })
-  if (/iPad|iPhone|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return } catch (error) { if (error.name === 'AbortError') return; throw error } }
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] })
+      return { saved: true }
+    } catch (error) {
+      if (error.name === 'AbortError') return { saved: false, cancelled: true }
+      throw error
+    }
+  }
   return (await remoteClient.exportText(name, content)).data
 }
 /**

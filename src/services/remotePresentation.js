@@ -5,6 +5,8 @@ import { assertToken } from '../stores/mode'
 // 每次保留调用时的令牌，切换后不把旧草稿写进新分区。
 const writes = new Map()
 function scopeKey(scope) {
+  // 发件草稿的保存和取回都会更新同一会话的输入框，和普通草稿共用写入顺序。
+  if (scope?.kind === 'outgoing_drafts') scope = { ...scope, kind: 'session' }
   return JSON.stringify(Object.entries(scope || {}).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0))
 }
 export async function readPresentation(scope, token) {

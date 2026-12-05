@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRemoteReadCoordinator } from '../src/services/remoteReadCoordinator.js'
 import { observeRemoteResult } from '../src/services/remoteObservation.js'
+import { reconcileRequestBatch } from '../src/services/remoteReconciliation.js'
 import { elapsedLabel, runTimestamp } from '../src/utils/runTiming.js'
 
 function deferred() {
@@ -9,6 +10,19 @@ function deferred() {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no })
   return { promise, resolve, reject }
 }
+
+test('两笔失效会话的回执不会阻挡同批可确认的消息', async () => {
+  const ids = ['失效一', '失效二', '正常一', '正常二']
+  const confirmed = []
+  const { connectionError, requestErrors } = await reconcileRequestBatch(ids.map(requestId => ({ requestId })), async requestId => {
+    if (requestId.startsWith('失效')) throw Object.assign(new Error('会话已删除'), { code: 'REMOTE_NOT_FOUND' })
+    confirmed.push(requestId)
+  }, () => {}, error => error.code === 'REMOTE_AUTH_REQUIRED')
+  assert.equal(connectionError, null)
+  assert.deepEqual([...requestErrors.keys()], ['失效一', '失效二'])
+  assert.equal(requestErrors.get('失效一').code, 'REMOTE_NOT_FOUND')
+  assert.deepEqual(confirmed, ['正常一', '正常二'])
+})
 
 test('相同读取只发一次，恢复后新读取不被悬挂的旧读取占用', async () => {
   const old = deferred(), fresh = deferred()

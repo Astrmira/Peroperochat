@@ -66,9 +66,17 @@ pub fn query(conn:&Connection,agent:&str,input:&Query)->ChatResult<Value> {
     Ok(json!({"entries":entries,"total":total,"now":Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),"utcOffset":Local::now().format("%:z").to_string()}))
 }
 
-pub(super) fn parse(value:&str)->ChatResult<NaiveDateTime> {
+fn parse_wall_time(value:&str)->ChatResult<NaiveDateTime> {
     let date=NaiveDateTime::parse_from_str(value,"%Y-%m-%d %H:%M:%S").map_err(|_|ChatError::new("INVALID_REMINDER_TIME","时间须为设备本地时间 YYYY-MM-DD HH:mm:ss"))?;
-    if date.format("%Y-%m-%d %H:%M:%S").to_string()!=value || Local.from_local_datetime(&date).single().is_none() {
+    if date.format("%Y-%m-%d %H:%M:%S").to_string()!=value {
+        return Err(ChatError::new("INVALID_REMINDER_TIME","时间须为设备本地时间 YYYY-MM-DD HH:mm:ss"));
+    }
+    Ok(date)
+}
+
+pub(super) fn parse(value:&str)->ChatResult<NaiveDateTime> {
+    let date=parse_wall_time(value)?;
+    if Local.from_local_datetime(&date).single().is_none() {
         return Err(ChatError::new("INVALID_REMINDER_TIME","该本地时间不存在或有夏令时歧义，请换一个明确时间"));
     }
     Ok(date)
@@ -119,18 +127,89 @@ pub fn commit(conn:&Connection,agent:&str,draft:&Draft,now:NaiveDateTime)->ChatR
     Ok(())
 }
 
+fn next_occurrence(entry:&Entry, due:NaiveDateTime, after:NaiveDateTime, valid:impl Fn(NaiveDateTime)->bool)->Option<NaiveDateTime> {
+    let period=match entry.recur.as_str() {"daily"=>Duration::days(1),"weekly"=>Duration::weeks(1),_=>return None};
+    let until=match &entry.recur_until {Some(value)=>Some(parse_wall_time(value).ok()?),None=>None};
+    // 按原本地钟点推进；跨过漏发周期，并略过夏令时跳过或出现两次的钟点。
+    let steps=(after-due).num_seconds().max(0)/period.num_seconds()+1;
+    let mut candidate=due.checked_add_signed(Duration::seconds(steps*period.num_seconds()))?;
+    while until.is_none_or(|end|candidate<=end) {
+        if valid(candidate) {return Some(candidate);}
+        candidate=candidate.checked_add_signed(period)?;
+    }
+    None
+}
+
+#[cfg(test)]
+mod recurrence_tests {
+    use super::*;
+
+    #[test]
+    fn skips_non_unique_occurrences_and_repairs_saved_schedules() {
+        let db=super::super::tests::state();
+        let conn=db.conn.lock().unwrap();
+        for (id,rule,start,skipped,next) in [
+            (1,"daily","2030-03-09 02:30:00","2030-03-10 02:30:00","2030-03-11 02:30:00"),
+            (2,"weekly","2030-10-27 01:30:00","2030-11-03 01:30:00","2030-11-10 01:30:00"),
+        ] {
+            let before=parse_wall_time(start).unwrap();
+            let missing=parse_wall_time(skipped).unwrap();
+            let expected=parse_wall_time(next).unwrap();
+            let unique=|date|date!=missing;
+            conn.execute("INSERT INTO reminders(id,agent_id,task,time,timestamp,recur,revision) VALUES(?1,'pero','喝水',?2,1,?3,1)",params![id,skipped,rule]).unwrap();
+            let mut saved=entry(&conn,"pero",id).unwrap();
+            assert_eq!(next_occurrence(&saved,before,before,unique),Some(expected));
+            assert_eq!(scheduled_time(&conn,&mut saved,|date|unique(date).then_some(date)).unwrap(),Some(expected));
+            let repaired=entry(&conn,"pero",id).unwrap();
+            assert_eq!(repaired.time,next);
+            assert_eq!(repaired.revision,2);
+            conn.execute("UPDATE reminders SET time=?1,recur_until=?1 WHERE id=?2",params![skipped,id]).unwrap();
+            let mut expired=entry(&conn,"pero",id).unwrap();
+            assert_eq!(scheduled_time(&conn,&mut expired,|date|unique(date).then_some(date)).unwrap(),None);
+            assert!(entry(&conn,"pero",id).unwrap().delivered);
+        }
+    }
+}
+
+fn advance(conn:&Connection,current:&mut Entry,due:NaiveDateTime,after:NaiveDateTime,valid:impl Fn(NaiveDateTime)->bool)->ChatResult<Option<NaiveDateTime>> {
+    let next=next_occurrence(current,due,after,valid);
+    if let Some(next)=next {
+        let time=next.format("%Y-%m-%d %H:%M:%S").to_string();
+        conn.execute("UPDATE reminders SET time=?1,revision=revision+1,delivery_error=NULL WHERE id=?2",params![time,current.id])?;
+        current.time=time;
+    } else {
+        conn.execute("UPDATE reminders SET delivered=1,revision=revision+1,delivery_error=NULL WHERE id=?1",[current.id])?;
+        current.delivered=true;
+    }
+    current.revision+=1;
+    current.delivery_error=None;
+    Ok(next)
+}
+
+pub(super) fn scheduled_time<T>(conn:&Connection,current:&mut Entry,resolve:impl Fn(NaiveDateTime)->Option<T>)->ChatResult<Option<T>> {
+    let due=parse_wall_time(&current.time)?;
+    if let Some(instant)=resolve(due) {return Ok(Some(instant));}
+    if matches!(current.recur.as_str(),"daily"|"weekly") {
+        // 旧版本可能已保存无法触发的下一期，读取计划时按同一规则修复。
+        return Ok(advance(conn,current,due,due,|date|resolve(date).is_some())?.and_then(resolve));
+    }
+    Err(ChatError::new("INVALID_REMINDER_TIME","该本地时间不存在或有夏令时歧义，请换一个明确时间"))
+}
+
 pub fn deliver(conn:&Connection,agent:&str,id:i64,now:NaiveDateTime,send:impl FnOnce(&Entry)->Result<(),String>)->ChatResult<bool> {
-    let current=entry(conn,agent,id)?;
+    let mut current=entry(conn,agent,id)?;
     if current.delivered {return Ok(false);}
-    let due=match parse(&current.time) {Ok(time) if time<=now=>time,Ok(_)=>return Ok(false),Err(error)=> {
-        conn.execute("UPDATE reminders SET delivery_error=?1 WHERE id=?2",params![error.message,id])?;return Ok(false);
-    }};
+    let local=|date|Local.from_local_datetime(&date).single();
+    let due=match scheduled_time(conn,&mut current,|date|local(date).map(|_|date)) {
+        Ok(Some(time)) if time<=now=>time,
+        Ok(_)=>return Ok(false),
+        Err(error) if error.code=="INVALID_REMINDER_TIME"=> {
+            conn.execute("UPDATE reminders SET delivery_error=?1 WHERE id=?2",params![error.message,id])?;return Ok(false);
+        }
+        Err(error)=>return Err(error),
+    };
     if let Err(error)=send(&current) {conn.execute("UPDATE reminders SET delivery_error=?1 WHERE id=?2",params![error,id])?;return Ok(false);}
-    let days=match current.recur.as_str() {"daily"=>1,"weekly"=>7,_=>0};
-    let next=if days>0 {let interval=days*86400;due.checked_add_signed(Duration::seconds(((now-due).num_seconds()/interval+1)*interval))} else {None};
-    let next=next.filter(|next|current.recur_until.as_ref().map(|until|parse(until).is_ok_and(|until|*next<=until)).unwrap_or(true));
-    if let Some(next)=next {conn.execute("UPDATE reminders SET time=?1,revision=revision+1,delivery_error=NULL WHERE id=?2",params![next.format("%Y-%m-%d %H:%M:%S").to_string(),id])?;}
-    else {conn.execute("UPDATE reminders SET delivered=1,revision=revision+1,delivery_error=NULL WHERE id=?1",[id])?;}
+    advance(conn,&mut current,due,now,|date|local(date).is_some())?;
     Ok(true)
 }
 

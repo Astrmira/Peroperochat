@@ -21,15 +21,15 @@ export const updateTopicStatus = (id, revealed) => localInvoke('update_topic_sta
 export const deleteTopic = (id) => localInvoke('delete_topic', { id })
 
 export async function resetAll() {
-  await localInvoke('local_reset_data', { clearConfig: true })
+  const result = await localInvoke('local_reset_data', { clearConfig: true })
   clearConversationCache()
-  return { ok: true }
+  return result
 }
 export const exportAllData = () => localInvoke('local_export_data')
 export async function importAllData(data) {
-  await localInvoke('local_import_data', { data })
+  const result = await localInvoke('local_import_data', { data })
   clearConversationCache()
-  return { ok: true }
+  return result
 }
 export async function uploadModel() {
   console.warn('移动端暂不支持本地模型上传')

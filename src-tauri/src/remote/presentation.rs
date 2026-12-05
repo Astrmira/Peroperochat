@@ -4,12 +4,15 @@ use serde_json::{json, Value};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use tauri::{AppHandle, Manager};
 use crate::{mode::{Coordinator, Token}, local::types::*};
+mod outgoing;
 
 #[derive(Deserialize, Serialize)]
 #[serde(tag="kind", rename_all="snake_case", deny_unknown_fields)]
 pub enum Scope {
     Home,
     DraftRecoveries,
+    OutgoingDraftIndex,
+    OutgoingDrafts { #[serde(rename="agentId")] agent_id:String, #[serde(rename="threadId")] thread_id:String },
     Appearance,
     Session { #[serde(rename="agentId")] agent_id:String, #[serde(rename="threadId")] thread_id:String },
     Room { #[serde(rename="roomId")] room_id:String },
@@ -18,7 +21,7 @@ pub enum Scope {
 impl Scope {
     fn key(&self)->ChatResult<String> {
         match self {
-            Self::Home|Self::Appearance|Self::DraftRecoveries=>{}, Self::Session {agent_id,thread_id}=>{super::operations::segment(agent_id)?;super::operations::segment(thread_id)?;},
+            Self::Home|Self::Appearance|Self::DraftRecoveries|Self::OutgoingDraftIndex=>{}, Self::Session {agent_id,thread_id}|Self::OutgoingDrafts {agent_id,thread_id}=>{super::operations::segment(agent_id)?;super::operations::segment(thread_id)?;},
             Self::Character {agent_id}=>{super::operations::segment(agent_id)?;},
             Self::Room {room_id}=>{
                 super::operations::segment(room_id)?;
@@ -79,6 +82,7 @@ fn validate(scope:&Scope,value:Value)->ChatResult<Value> {
     if value.is_null() {return Ok(Value::Null);}
     let invalid=||ChatError::new("INVALID_INPUT","远程阅读偏好或草稿格式无效");
     match scope {
+        Scope::OutgoingDrafts {..}|Scope::OutgoingDraftIndex=>Err(invalid()),
         Scope::Room {..}=> {
             let value:RoomView=serde_json::from_value(value).map_err(|_|invalid())?;
             if value.draft.chars().count()>16000 || value.mention.len()>300 || value.send_request_id.as_ref().is_some_and(|id|uuid::Uuid::parse_str(id).is_err()) || !value.offset.is_finite() || value.offset<0.0 || value.offset>100_000_000.0 {return Err(invalid());}
@@ -138,6 +142,12 @@ fn settle_sent_draft(tx:&rusqlite::Transaction<'_>,scope:&Scope,value:&mut Value
 #[tauri::command(async)]
 pub fn remote_ui_read(app:AppHandle,token:Token,scope:Scope)->ChatResult<Value> {
     super::validate_token(&app,&token)?;let key=scope.key()?;
+    if matches!(&scope,Scope::OutgoingDrafts {..}|Scope::OutgoingDraftIndex) {
+        let owner = match &scope { Scope::OutgoingDrafts {agent_id,thread_id}=>Some((agent_id.as_str(),thread_id.as_str())), _=>None };
+        let _guard=super::cache::read_guard(&app,&token)?;
+        let drafts=outgoing::read(&super::cache::connection(&app,&token)?,owner,token.epoch)?;
+        return Ok(json!({"modeToken":token,"data":drafts}));
+    }
     // 已迁移分区先走只读快照；只有需要结算已送达草稿（会写入）时才回落到门控写事务。
     if let Some(value)=read_settled(&app,&token,&scope,&key)? {return Ok(json!({"modeToken":token,"data":value}));}
     let mode=app.state::<Coordinator>();let _gate=mode.gate(Some(&token),false)?;
@@ -163,7 +173,15 @@ fn read_settled(app:&AppHandle,token:&Token,scope:&Scope,key:&str)->ChatResult<O
 
 #[tauri::command(async)]
 pub fn remote_ui_write(app:AppHandle,token:Token,scope:Scope,value:Value)->ChatResult<Value> {
-    let key=scope.key()?;let mut value=validate(&scope,value)?;
+    let key=scope.key()?;
+    if matches!(&scope,Scope::OutgoingDraftIndex) {return Err(ChatError::new("INVALID_INPUT","草稿目录只支持读取"));}
+    if let Scope::OutgoingDrafts {agent_id,thread_id}=&scope {
+        let mode=app.state::<Coordinator>();let _gate=mode.gate(Some(&token),false)?;
+        let mut conn=super::cache::connection(&app,&token)?;
+        outgoing::write(&mut conn,agent_id,thread_id,token.epoch,value)?;
+        return Ok(json!({"modeToken":token,"data":null}));
+    }
+    let mut value=validate(&scope,value)?;
     // 防止延迟的旧草稿覆盖重新连接后保存的输入。
     let mode=app.state::<Coordinator>();let _gate=mode.gate(Some(&token),false)?;
     let mut conn=super::cache::connection(&app,&token)?;
@@ -173,12 +191,17 @@ pub fn remote_ui_write(app:AppHandle,token:Token,scope:Scope,value:Value)->ChatR
         return Ok(json!({"modeToken":token,"data":Value::Null}));
     }
     settle_sent_draft(&tx,&scope,&mut value)?;
+    save_preference(&tx,&key,&value)?;
+    tx.commit()?;Ok(json!({"modeToken":token,"data":value}))
+}
+
+fn save_preference(tx:&rusqlite::Transaction<'_>,key:&str,value:&Value)->ChatResult<()> {
     let count:i64=tx.query_row("SELECT COUNT(*) FROM preferences WHERE key LIKE 'ui:%' AND key<>?1",[&key],|row|row.get(0))?;
     let bytes:i64=tx.query_row("SELECT COALESCE(SUM(length(CAST(value AS BLOB))),0) FROM preferences WHERE key LIKE 'ui:%' AND key<>?1",[&key],|row|row.get(0))?;
     let raw=value.to_string();
     if count>=256 || bytes+raw.len() as i64>8*1024*1024 {return Err(ChatError::new("REMOTE_DRAFT_LIMIT","本连接保存的草稿与阅读记录过多，请先清理不用的草稿"));}
     tx.execute("INSERT INTO preferences VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![key,raw])?;
-    tx.commit()?;Ok(json!({"modeToken":token,"data":value}))
+    Ok(())
 }
 
 #[cfg(test)]

@@ -18,6 +18,23 @@ function frame(type, projection) {
     operation: { type, snapshot: projection } }
 }
 
+test('同一流拒绝重复的操作身份，缺帧时可用原操作补齐', () => {
+  const state = createRemoteSurfaceState()
+  const base = { protocolVersion: 1, surfaceId: 's', threadId: 't', generation: 'g' }
+  applyRemoteFrame(state, { ...base, sequence: 1, revision: 1, operationId: 'open',
+    operation: { type: 'surface.open', threadId: 't', principalId: 'p' } })
+  function append(sequence, operationId, delta) {
+    applyRemoteFrame(state, { ...base, sequence, revision: sequence, operationId,
+      operation: { type: 'surface.append-text', nodeId: 'n', delta } })
+  }
+  append(2, 'a', '甲')
+  append(3, 'a', '重复')
+  append(4, 'c', '丙')
+  append(3, 'b', '乙')
+  append(4, 'c', '丙')
+  assert.equal(state.surfaces.get('s').nodes[0].props.source, '甲乙丙')
+})
+
 test('主线发布与侧线消息对均按提交身份确认用户输入，失败结算也能确认', () => {
   const state = createRemoteSurfaceState()
   const user = { messageId: '1', threadId: 'thread-a', role: 'user', pairId: null,

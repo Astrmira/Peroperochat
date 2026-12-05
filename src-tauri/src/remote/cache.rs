@@ -54,11 +54,18 @@ pub(super) fn connection_at(root:&std::path::Path,token:&Token)->ChatResult<Conn
         CREATE TABLE IF NOT EXISTS cache_clock(id INTEGER PRIMARY KEY,value INTEGER NOT NULL);
         INSERT OR IGNORE INTO cache_clock VALUES(1,0);
         CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS resource_cache(key TEXT PRIMARY KEY,mime TEXT NOT NULL,content_range TEXT,bytes BLOB NOT NULL,touched INTEGER NOT NULL);")?;
+        CREATE TABLE IF NOT EXISTS resource_cache(key TEXT PRIMARY KEY,mime TEXT NOT NULL,content_range TEXT,bytes BLOB NOT NULL,touched INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS notifications(principal TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL,value TEXT NOT NULL,touched INTEGER NOT NULL,PRIMARY KEY(principal,id));
+        CREATE TABLE IF NOT EXISTS notification_receipts(principal TEXT NOT NULL,id TEXT NOT NULL,delivered INTEGER NOT NULL DEFAULT 0,read_revision INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(principal,id));
+        CREATE TABLE IF NOT EXISTS notification_runtime(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,blocked TEXT NOT NULL DEFAULT '',state TEXT NOT NULL DEFAULT 'stopped',updated INTEGER NOT NULL DEFAULT 0,visible_until INTEGER NOT NULL DEFAULT 0,launch TEXT);
+        INSERT OR IGNORE INTO notification_runtime(id) VALUES(1);")?;
     for column in ["context","owner"] {
         let exists:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('requests') WHERE name=?1)",[column],|r|r.get(0))?;
         if !exists {tx.execute_batch(&format!("ALTER TABLE requests ADD COLUMN {column} TEXT"))?;}
     }
+    tx.execute_batch("CREATE INDEX IF NOT EXISTS requests_terminal_details ON requests(created DESC,id DESC)
+        WHERE state NOT IN ('sending','unknown') AND (context IS NOT NULL OR result IS NOT NULL OR owner IS NOT NULL)")?;
+    trim_request_details(&tx)?;
     tx.commit()?;
     if let Ok(mut set)=migrated_registry().lock() {set.insert(path);}
     Ok(conn)
@@ -413,6 +420,13 @@ pub fn settle(app:&AppHandle,token:&Token,id:&str,result:ChatResult<Value>)->Cha
 pub fn confirm(app:&AppHandle,token:&Token,id:&str,result:ChatResult<Value>)->ChatResult<Value> {
     settle_when(app,token,id,result,Some("unknown"))
 }
+fn trim_request_details(conn: &Connection) -> ChatResult<usize> {
+    // 部分索引只保留仍有详情的终结记录，旧请求的身份与指纹始终保留。
+    Ok(conn.execute("UPDATE requests SET context=NULL,result=NULL,owner=NULL WHERE id IN (
+        SELECT id FROM requests WHERE state NOT IN ('sending','unknown')
+        AND (context IS NOT NULL OR result IS NOT NULL OR owner IS NOT NULL)
+        ORDER BY created DESC,id DESC LIMIT -1 OFFSET 64)", [])?)
+}
 fn settle_when(app:&AppHandle,token:&Token,id:&str,result:ChatResult<Value>,expected:Option<&str>)->ChatResult<Value> {
     let result=result.map_err(|error|if error.outcome.is_some() {error} else {error.with_outcome("unknown")});
     let state=match &result {Ok(_)=>"completed",Err(error)=>error.outcome.as_deref().unwrap_or("unknown")};
@@ -436,7 +450,7 @@ fn settle_when(app:&AppHandle,token:&Token,id:&str,result:ChatResult<Value>,expe
             confirmed_action(&tx,ctx,data)?;
         }
         // 已终结操作只保留最近的详细回执；墓碑身份和指纹长期保留，未决上下文不清理。
-        tx.execute("UPDATE requests SET context=NULL,result=NULL,owner=NULL WHERE state NOT IN ('sending','unknown') AND id NOT IN (SELECT id FROM requests WHERE state NOT IN ('sending','unknown') ORDER BY created DESC LIMIT 64)",[])?;
+        trim_request_details(&tx)?;
         match context.as_ref() {
             Some(ctx)=>invalidate_for(&tx,ctx)?,
             None=>invalidate(&tx)?,
@@ -464,8 +478,11 @@ pub fn review(app:&AppHandle,token:&Token,id:&str,fingerprint:&str,note:&str)->C
 }
 fn dismiss_record(conn:&Connection,id:&str,fingerprint:&str,note:&str)->ChatResult<()> {
     // reviewed 保留旧记录兼容性，表示用户移出待处理列表，服务端回执单独保存。
-    let changed=conn.execute("UPDATE requests SET state='reviewed',result=json_set(COALESCE(result,'{}'),'$.reviewNote',?3) WHERE id=?1 AND fingerprint=?2 AND state='unknown'",params![id,fingerprint,note])?;
-    if changed!=1 {return Err(ChatError::new("REMOTE_CONFLICT","操作状态已更新，请刷新"));}Ok(())
+    let tx=conn.unchecked_transaction()?;
+    let changed=tx.execute("UPDATE requests SET state='reviewed',result=json_set(COALESCE(result,'{}'),'$.reviewNote',?3) WHERE id=?1 AND fingerprint=?2 AND state='unknown'",params![id,fingerprint,note])?;
+    if changed!=1 {return Err(ChatError::new("REMOTE_CONFLICT","操作状态已更新，请刷新"));}
+    trim_request_details(&tx)?;
+    tx.commit()?;Ok(())
 }
 pub fn request(app:&AppHandle,token:&Token,id:&str)->ChatResult<Value> {
     if uuid::Uuid::parse_str(id).is_err() {return Err(ChatError::new("INVALID_INPUT","远程操作身份无效"));}
@@ -675,6 +692,37 @@ mod tests {
         assert_eq!(result["receipt"]["error"]["outcome"], "unknown");
         assert!(record(&conn, &id, &payload).is_err());
         assert!(record(&conn, &uuid::Uuid::new_v4().to_string(), &payload).is_ok());
+    }
+    #[test]
+    fn cleaning_receipts_preserves_identities_and_never_rewrites_old_tombstones() {
+        let (root, _, conn) = offline_store();
+        for number in 0..66 {
+            conn.execute("INSERT INTO requests(id,fingerprint,state,created,context) VALUES(?1,'指纹','completed',0,'{}')",
+                [format!("r{number:02}")]).unwrap();
+        }
+        conn.execute("INSERT INTO requests(id,fingerprint,state,created,context) VALUES('pending','指纹','unknown',0,'{}')", []).unwrap();
+        assert_eq!(trim_request_details(&conn).unwrap(), 2);
+        assert_eq!(trim_request_details(&conn).unwrap(), 0);
+        let count:i64=conn.query_row("SELECT COUNT(*) FROM requests WHERE id IN ('r00','r01') AND context IS NULL AND fingerprint='指纹'",[],|r|r.get(0)).unwrap();
+        assert_eq!(count, 2);
+        let pending:String=conn.query_row("SELECT context FROM requests WHERE id='pending'",[],|r|r.get(0)).unwrap();
+        assert_eq!(pending, "{}");
+        drop(conn);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn migrated_notification_partition_can_be_read_during_another_write() {
+        let (root,token,mut writer)=offline_store();
+        writer.execute("UPDATE notification_runtime SET enabled=1 WHERE id=1",[]).unwrap();
+        writer.execute("INSERT INTO notification_receipts(principal,id,read_revision) VALUES('pero','notice',4)",[]).unwrap();
+        let transaction=writer.transaction_with_behavior(TransactionBehavior::Immediate).unwrap();
+        let reader=crate::remote::background_store::connection(&root,&token).unwrap();
+        assert!(reader.query_row("SELECT enabled FROM notification_runtime WHERE id=1",[],|row|row.get::<_,bool>(0)).unwrap());
+        assert_eq!(reader.query_row("SELECT read_revision FROM notification_receipts WHERE id='notice'",[],|row|row.get::<_,i64>(0)).unwrap(),4);
+        drop(reader);
+        transaction.rollback().unwrap();
+        drop(writer);
+        std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn migration_runs_once_per_partition_and_again_after_file_removal() {

@@ -22,11 +22,12 @@ export function createLocalChatClient({ invoke, listen, uuid = () => crypto.rand
     async turn(input, { signal = undefined, onEvent = undefined, command = 'local_chat' } = {}) {
       const request = { ...input, requestId: input.requestId || uuid() }
       let active = true
-      let cancellationError = null
+      /** @type {{ error: Error | null }} */
+      const cancellation = { error: null }
       const cancel = () => {
         // 停止观察与取消执行分别处理；取消失败不能冒充成功。
         invoke('local_cancel_chat', { requestId: request.requestId }).catch(error => {
-          cancellationError = normalizeError(error)
+          cancellation.error = normalizeError(error)
         })
       }
       if (signal?.aborted) {
@@ -49,7 +50,11 @@ export function createLocalChatClient({ invoke, listen, uuid = () => crypto.rand
           throw error
         }
         const result = await invoke(command, { request })
-        if (cancellationError) throw cancellationError
+        if (cancellation.error) {
+          // 取消未生效但发送命令已成功，输入已经保存。
+          if (request.content && !request.ephemeral) cancellation.error.outcome = 'input_persisted'
+          throw cancellation.error
+        }
         return result
       } catch (error) {
         throw normalizeError(error)

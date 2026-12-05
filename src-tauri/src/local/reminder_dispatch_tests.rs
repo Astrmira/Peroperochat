@@ -9,7 +9,7 @@ fn seed(conn:&rusqlite::Connection,id:i64,recur:&str) {
     conn.execute("INSERT INTO reminders(id,task,time,timestamp,agent_id,delivered,recur,revision) VALUES(?1,'浇花','2030-01-02 12:00:00',1,'pero',0,?2,1)",params![id,recur]).unwrap();
 }
 fn token(conn:&rusqlite::Connection,id:i64)->String {
-    let plan=dispatch::plan(conn,millis("2030-01-01 12:00:00")).unwrap();
+    let plan=dispatch::plan(conn,millis("2030-01-01 12:00:00"),false).unwrap();
     plan["jobs"].as_array().unwrap().iter().find(|job|job["id"]==id).unwrap()["token"].as_str().unwrap().into()
 }
 fn invoke(conn:&mut rusqlite::Connection,command:&str,input:Value)->Value {dispatch::execute(conn,command,input,millis("2030-01-02 13:00:00")).unwrap()}
@@ -17,7 +17,7 @@ fn invoke(conn:&mut rusqlite::Connection,command:&str,input:Value)->Value {dispa
 #[test]
 fn dispatch_outbox_rolls_back_with_reminders_and_preserves_registration_versions() {
     let db=state();let mut conn=db.conn.lock().unwrap();
-    {let tx=conn.transaction().unwrap();seed(&tx,1,"none");assert_eq!(dispatch::plan(&tx,millis("2030-01-01 12:00:00")).unwrap()["jobs"].as_array().unwrap().len(),1);}
+    {let tx=conn.transaction().unwrap();seed(&tx,1,"none");assert_eq!(dispatch::plan(&tx,millis("2030-01-01 12:00:00"),false).unwrap()["jobs"].as_array().unwrap().len(),1);}
     assert_eq!(conn.query_row("SELECT COUNT(*) FROM reminder_dispatch",[],|row|row.get::<_,i64>(0)).unwrap(),0);
     seed(&conn,1,"none");let first=token(&conn,1);
     invoke(&mut conn,"registered",json!([{"id":1,"token":first,"mode":"exact","error":null}]));
@@ -43,6 +43,27 @@ fn cancelled_replaced_and_deleted_role_callbacks_never_claim_tasks() {
     identity::set_value_in(&conn,"ppc.agents",&json!(json!({"nana":{"name":"Nana"}}).to_string())).unwrap();
     assert!(invoke(&mut conn,"claim",json!({"id":1,"token":restored})).is_null());
     assert!(invoke(&mut conn,"plan",json!({}))["jobs"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn acknowledged_cancellations_replay_on_force_and_restored_reminders_register_again() {
+    let db=state();let mut conn=db.conn.lock().unwrap();
+    for id in [1,2,3] {seed(&conn,id,"none");}
+    conn.execute("DELETE FROM reminders WHERE id=1",[]).unwrap();
+    conn.execute("UPDATE reminders SET delivered=1 WHERE id=2",[]).unwrap();
+    conn.execute("UPDATE reminders SET agent_id='missing' WHERE id=3",[]).unwrap();
+    let first=invoke(&mut conn,"plan",json!({}));
+    let cancellations=first["cancellations"].as_array().unwrap();
+    assert_eq!(cancellations.len(),3);
+    let receipts=cancellations.iter().map(|item|json!({"id":item["id"],"token":item["token"],"mode":"cancelled","error":null})).collect::<Vec<_>>();
+    invoke(&mut conn,"registered",json!(receipts));
+    assert!(invoke(&mut conn,"plan",json!({}))["cancellations"].as_array().unwrap().is_empty());
+    let forced=invoke(&mut conn,"plan",json!({"force":true}));
+    assert_eq!(forced["cancellations"].as_array().unwrap().len(),3);
+    assert!(forced["cancellations"].as_array().unwrap().iter().all(|item|item["registered"]==true));
+    identity::set_value_in(&conn,"ppc.agents",&json!(json!({"missing":{"name":"回归角色"}}).to_string())).unwrap();
+    let restored=invoke(&mut conn,"plan",json!({}));
+    assert_eq!(restored["jobs"][0]["id"],3);
 }
 
 #[test]
