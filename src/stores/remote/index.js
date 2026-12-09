@@ -2,6 +2,7 @@ import { reactive, shallowReactive } from 'vue'
 import { remoteClient } from '../../services/remote'
 import { currentToken, assertToken, onModeInvalidated } from '../mode'
 import { applyRemoteFrame, createRemoteSurfaceState, installRemoteProjection, remoteUserSubmissionId } from '../../services/remoteSurface'
+import { newerConversationSnapshot } from '../../services/remoteConversationWindow.js'
 import { remoteFeedbackMessage } from '../../services/remoteFeedback.js'
 import { quietlyRefreshRemoteUserAvatar } from '../../services/remoteUserAvatar'
 import { invalidateAllRemoteAvatars } from '../../services/remoteMedia'
@@ -381,6 +382,7 @@ async function listenOnce() {
       const frame = event.data
       try {
         applyRemoteFrame(execution.presentation, frame)
+        if (frame.operation?.snapshot) reconcileOutgoingMessages(frame.operation.snapshot)
         execution.needsRefresh ||= execution.presentation.needsRefresh
         execution.frame = frame
         execution.revision++
@@ -398,6 +400,12 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
   assertToken(token, 'remote')
   if (!(retryUnavailable && query.kind === 'thread')) assertReadable(query)
   const id = key(query)
+  // 同一个分页请求也可能先后收到网络和磁盘结果，不能用重生成之前的缓存覆盖新记录。
+  const currentData = data => {
+    if (query.kind !== 'conversation' || !data) return data
+    const current = remoteViews.get(id)?.data
+    return newerConversationSnapshot(current, data) ? current : data
+  }
   if (!cachedOnly && terminalReads.has(id)) {
     if (!retryUnavailable) throw terminalReads.get(id)
     terminalReads.delete(id)
@@ -414,7 +422,7 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
     assertToken(token, 'remote'); assertReadable(query)
     const current = remoteViews.get(id)
     // 离线补读不创建新的请求代次，避免截断已经在途的服务端刷新。
-    if (current === previous && saved.data != null && (current.data == null || !current.loading && remoteState.connection !== 'online')) Object.assign(current, { data: saved.data, cached: true, stale: true })
+    if (current === previous && saved.data != null && (current.data == null || !current.loading && remoteState.connection !== 'online')) Object.assign(current, { data: currentData(saved.data), cached: true, stale: true })
     noteReadable(query, current?.data ?? saved.data)
     return current?.data ?? saved.data
   }
@@ -426,16 +434,17 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
       queryOnce(query, true, token).then(saved => {
         try { assertToken(token, 'remote'); assertReadable(query) } catch { return }
         const view = remoteViews.get(id)
-        if (saved?.data != null && view?.requestVersion === requestVersion && view.loading) Object.assign(view, { data: saved.data, cached: true, stale: true })
+        if (saved?.data != null && view?.requestVersion === requestVersion && view.loading) Object.assign(view, { data: currentData(saved.data), cached: true, stale: true })
         noteReadable(query, saved?.data)
       }).catch(() => {})
     }
-    const result = await queryOnce(query, cachedOnly, token)
+    const reply = await queryOnce(query, cachedOnly, token)
     assertToken(token, 'remote')
-    const generation = query.kind === 'thread' ? result.data?.thread?.generation : result.data?.threadGeneration
+    const generation = query.kind === 'thread' ? reply.data?.thread?.generation : reply.data?.threadGeneration
     if (['conversation', 'thread'].includes(query.kind) && !trackThreadGeneration(query.id, generation)) {
       throw Object.assign(new Error('正在读取重置后的会话'), { code: 'REMOTE_STALE_READ' })
     }
+    const result = { ...reply, data: currentData(reply.data) }
     if (query.kind === 'conversation' && !result.cached) reconcileOutgoingMessages(result.data)
     noteReadable(query, result.data)
     if (retryUnavailable && query.kind === 'thread' && !cachedOnly && remoteViews.get(id)?.requestVersion === requestVersion) remoteUnavailableThreads.delete(query.id)
@@ -453,7 +462,7 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
           }) || []
           // 终态快照优先于漏掉提交帧的旧直播，不能让旧直播继续盖住已经保存的回复。
           if (execution.state === 'observing' && confirmed.length) {
-            installRemoteProjection(execution.presentation, { ...result.data, surfaces: confirmed })
+            installRemoteProjection(execution.presentation, { ...result.data, surfaces: confirmed }, { complete: false })
             execution.state = 'completed'; execution.revision++
           }
           if (execution.state !== 'observing') execution.needsRefresh = false
@@ -470,14 +479,15 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
         const cached = await queryOnce(query, true, token)
         assertToken(token, 'remote'); assertReadable(query)
         if (cached.data !== null && cached.data !== undefined) {
-          noteReadable(query, cached.data)
+          const data = currentData(cached.data)
+          noteReadable(query, data)
           if (remoteViews.get(id)?.requestVersion === requestVersion) {
             const failures = (previous?.failures || 0) + 1, delay = Math.min(30000, 1000 * 2 ** Math.min(failures, 5))
-            remoteViews.set(id, { query, requestVersion, loading: false, data: cached.data, cached: true, stale: true, error: error.message, errorCode: error.code, failures, retryAfter: Date.now() + delay })
+            remoteViews.set(id, { query, requestVersion, loading: false, data, cached: true, stale: true, error: error.message, errorCode: error.code, failures, retryAfter: Date.now() + delay })
             scheduleRefresh(delay)
             if (query.kind === 'agents' && Array.isArray(cached.data)) remoteState.agents = cached.data
           }
-          return cached.data
+          return data
         }
       } catch { /* 原网络错误保留给调用者，不把缓存读取失败伪装成成功。 */ }
     }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRemoteSurfaceState, applyRemoteFrame, installRemoteProjection, remoteUserSubmissionId } from '../src/services/remoteSurface.js'
+import { remoteConversationPages } from '../src/services/remoteConversationWindow.js'
 
 function snapshot(generation, messages, deletedMessageIds = []) {
   return {
@@ -17,6 +18,48 @@ function frame(type, projection) {
     threadGeneration: projection.threadGeneration, operationId: `${type}:1`, sequence: 1, revision: 1,
     operation: { type, snapshot: projection } }
 }
+
+const headQuery = { kind: 'conversation', id: 'thread-a', beforeCursor: null, pageSize: 2 }
+const page = (data, beforeCursor = null) => ({ data, query: { ...headQuery, beforeCursor } })
+function history(ids, seconds, hasMoreBefore = false) {
+  return { ...snapshot(1, ids.map(messageId => ({ messageId, revision: 1 }))),
+    generatedAt: new Date(seconds * 1000).toISOString(), hasMoreBefore, beforeCursor: ids.find(id => /^\d+$/.test(id)) }
+}
+
+test('发送回执夹带更早的记录时，保留当前页长和服务端的执行记录顺序', () => {
+  const receipt = history(['8', '9', '10', 'execution:a', '11'], 2)
+  const [head] = remoteConversationPages([page(history(['9', '10'], 1, true))], headQuery, [receipt])
+  assert.deepEqual(head.data.messages.map(m => m.messageId), ['10', 'execution:a', '11'])
+  assert.deepEqual(head.data.surfaces.map(s => s.messageId), ['10', 'execution:a', '11'])
+  assert.equal(head.data.hasMoreBefore, true)
+  assert.equal(head.data.beforeCursor, '10')
+})
+
+test('重生成后的首页没有删除清单时也移除旧回复，迟到的回执不会把它加回来', () => {
+  const state = createRemoteSurfaceState()
+  const previous = history(['6', '7', '8', '9'], 1)
+  const rerolled = history(['6', '10'], 2)
+  applyRemoteFrame(state, frame('surface.settled', rerolled))
+  applyRemoteFrame(state, frame('surface.publish', previous))
+  for (const [head, receipts] of [[previous, [state.latestSnapshot]], [rerolled, [previous]]]) {
+    const pages = remoteConversationPages([page(history(['4', '5'], 1), '6'), page(head)], headQuery, receipts)
+    assert.deepEqual(pages.flatMap(p => p.data.surfaces.map(s => s.messageId)), ['6', '10'])
+  }
+  const [empty] = remoteConversationPages([page(previous)], headQuery, [history([], 3)])
+  assert.deepEqual(empty.data.messages, [])
+})
+
+test('回执只接上已加载的相邻页，保留已保存的编辑和内容相同的两条独立消息', () => {
+  const first = history(['6', '7'], 1)
+  const current = history(['8', '9'], 2, true)
+  current.messages[0] = { ...current.messages[0], revision: 2, content: '已编辑' }
+  const receipt = history(['6', '7', '8', '9', '10'], 3)
+  receipt.messages[3].content = receipt.messages[4].content = '相同正文'
+  const records = remoteConversationPages([page(first, '8'), page(current)], headQuery, [receipt])
+    .flatMap(p => p.data.messages)
+  assert.deepEqual(records.map(m => m.messageId), ['6', '7', '8', '9', '10'])
+  assert.equal(records[2].content, '已编辑')
+})
 
 test('同一流拒绝重复的操作身份，缺帧时可用原操作补齐', () => {
   const state = createRemoteSurfaceState()

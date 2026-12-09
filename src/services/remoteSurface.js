@@ -1,4 +1,6 @@
 // infOS Surface v1 的展示合成器。只合并服务端帧，不解释或执行工具参数与可执行节点。
+import { newerConversationSnapshot } from './remoteConversationWindow.js'
+
 const operationTypes = new Set(['surface.open', 'surface.append-text', 'surface.append-tool-arguments', 'surface.upsert-node', 'surface.patch-node', 'surface.commit', 'surface.publish', 'surface.settled', 'surface.fail', 'surface.dispose'])
 const supportedKinds = new Set(['markdown', 'native-reasoning', 'thinking', 'model-retry', 'code', 'math', 'mermaid', 'tool-call', 'tool-result', 'status', 'error', 'attachment', 'approval', 'progress', 'input', 'panel', 'table', 'notification', 'document'])
 
@@ -13,7 +15,7 @@ function descriptorView(surface) {
       !Array.isArray(surface.nodes) || surface.nodes.length > 1000) throw protocolError()
   return { ...surface, nodes: surface.nodes.map(nodeView), operationIds: new Set(), needsRefresh: false }
 }
-export function createRemoteSurfaceState() { return { surfaces: new Map(), messages: new Map(), retired: new Map(), deletedMessageIds: new Set(), threadId: null, threadGeneration: 0, needsRefresh: false } }
+export function createRemoteSurfaceState() { return { surfaces: new Map(), messages: new Map(), retired: new Map(), deletedMessageIds: new Set(), latestSnapshot: null, threadId: null, threadGeneration: 0, needsRefresh: false } }
 
 // 主会话按发布身份确认输入，侧会话沿用消息对身份，送达依据为持久提交身份。
 export function remoteUserSubmissionId(message, threadId, threadGeneration) {
@@ -30,7 +32,7 @@ export function remoteUserSubmissionId(message, threadId, threadGeneration) {
   return identity.slice(separator + 1) || null
 }
 
-export function installRemoteProjection(state, projection, { merge = false } = {}) {
+export function installRemoteProjection(state, projection, { merge = false, complete = true } = {}) {
   if (projection?.protocolVersion !== 1 || !Array.isArray(projection.surfaces) || projection.surfaces.length > 500) throw protocolError()
   if (state.threadId && projection.threadId !== state.threadId) throw protocolError()
   state.threadId = projection.threadId
@@ -38,6 +40,7 @@ export function installRemoteProjection(state, projection, { merge = false } = {
   const reset = projection.threadGeneration !== undefined && projection.threadGeneration > state.threadGeneration
   if (reset) {
     state.surfaces.clear(); state.messages.clear(); state.retired.clear(); state.deletedMessageIds.clear()
+    state.latestSnapshot = null
     state.threadGeneration = projection.threadGeneration
   }
   const next = merge ? new Map(state.surfaces) : new Map()
@@ -59,6 +62,7 @@ export function installRemoteProjection(state, projection, { merge = false } = {
   }
   state.surfaces = next
   state.messages = messages
+  if (complete && newerConversationSnapshot(projection, state.latestSnapshot)) state.latestSnapshot = projection
   state.needsRefresh = false
 }
 function upsert(surface, node) {
@@ -85,6 +89,7 @@ export function applyRemoteFrame(state, frame) {
   }
   if (frame.threadGeneration !== undefined && frame.threadGeneration > state.threadGeneration) {
     state.surfaces.clear(); state.messages.clear(); state.retired.clear(); state.deletedMessageIds.clear()
+    state.latestSnapshot = null
     state.threadGeneration = frame.threadGeneration
   }
   if (state.retired.get(frame.surfaceId) === frame.generation) return

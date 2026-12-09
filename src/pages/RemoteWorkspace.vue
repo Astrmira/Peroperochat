@@ -234,6 +234,7 @@ import { currentToken, assertToken } from '../stores/mode'
 import { remoteClient, remoteConnections } from '../services/remote'
 import { readPresentation, writePresentation } from '../services/remotePresentation'
 import { remoteUserSubmissionId } from '../services/remoteSurface'
+import { remoteConversationPages } from '../services/remoteConversationWindow.js'
 import { uploadRemoteFile } from '../services/remoteMedia'
 import { remoteConversationPageSize, remoteState, remoteViews, remoteExecutions, remoteOutgoingMessages, remoteThreadGenerations, applyRemoteQueueSnapshot, stageRemoteChat, remotePendingRequests, remoteNotifications, remoteUnavailableThreads, focusRemoteThread, suspendRemote, retryRemoteThreadReads, retireRemoteThread, readRemote, sendRemoteChat, performRemote, initializeRemote, reconnectRemote, resumeRemote, reconcileRemotePendingRequests, dismissRemoteRequest, refreshRemoteNotifications, refreshRemotePendingRequests } from '../stores/remote'
 import { remoteItems } from '../utils/remoteMarkdown'
@@ -326,7 +327,12 @@ const selectedThread = computed(() => remoteViews.get(JSON.stringify({ kind: 'th
 const interactionMode = computed(() => selection.value ? remoteViews.get(JSON.stringify({ kind: 'thread', id: selection.value.threadId }))?.data?.thread?.interactionMode || 'chat' : 'chat')
 const characterQuery = computed(() => agent.value ? { kind: 'agent_state', id: agent.value.id, threadId: selection.value?.agentId === agent.value.id ? selection.value.threadId : null } : null)
 const characterState = computed(() => characterQuery.value ? remoteViews.get(JSON.stringify(characterQuery.value))?.data : null)
-const snapshots = computed(() => remoteUnavailableThreads.has(selection.value?.threadId) ? [] : pages.value.map(page => { const view = remoteViews.get(JSON.stringify(page.query)); return { ...page, data: view ? view.data : page.snapshot } }).filter(page => page.data))
+const transcriptExecutions = computed(() => historyWindow.value ? [] : [...remoteExecutions.values()].filter(item => item.threadId === selection.value?.threadId))
+const snapshots = computed(() => {
+  if (!selection.value || remoteUnavailableThreads.has(selection.value.threadId)) return []
+  const loaded = pages.value.map(page => { const view = remoteViews.get(JSON.stringify(page.query)); return { ...page, data: view ? view.data : page.snapshot } }).filter(page => page.data)
+  return remoteConversationPages(loaded, historyWindow.value ? null : query(), transcriptExecutions.value.map(item => item.presentation.latestSnapshot))
+})
 const oldestSnapshot = computed(() => snapshots.value[0]?.data)
 const isCached = computed(() => pages.value.some(page => { const view = remoteViews.get(JSON.stringify(page.query)); return view?.cached || !view && page.snapshot }))
 const conversationReady = computed(() => snapshots.value.length > 0)
@@ -357,18 +363,10 @@ const rows = computed(() => {
     for (const message of page.data.messages || []) messages.set(message.messageId, message)
     for (const surface of page.data.surfaces || []) { descriptors.set(surface.surfaceId, surface); cursors.set(surface.surfaceId, page.query.beforeCursor) }
   }
-  if (!historyWindow.value) for (const execution of remoteExecutions.values()) {
-    if (execution.threadId !== selection.value?.threadId) continue
+  for (const execution of transcriptExecutions.value) {
     for (const id of execution.presentation.deletedMessageIds) deleted.add(id)
-    for (const message of execution.presentation.messages.values()) {
-      const previous = messages.get(message.messageId)
-      if (!previous || (message.revision || 0) >= (previous.revision || 0)) messages.set(message.messageId, message)
-    }
     for (const surface of execution.presentation.surfaces.values()) {
-      const previous = descriptors.get(surface.surfaceId)
-      // 最终投影读取失败时，保留已经收到的持久消息，待服务端刷新接替。
-      const current = surface.messageId ? !previous || surface.revision >= previous.revision : execution.state === 'observing'
-      if (current) descriptors.set(surface.surfaceId, surface)
+      if (!surface.messageId && ['open', 'failed'].includes(surface.state) && execution.state === 'observing') descriptors.set(surface.surfaceId, surface)
     }
   }
   const channel = remoteViews.get(JSON.stringify({ kind: 'thread', id: selection.value?.threadId }))?.data?.thread?.channel
@@ -898,7 +896,14 @@ async function older() {
   if (loadingHistory.value || !oldestSnapshot.value?.beforeCursor) return
   const saved = { ...reading }, request = version, readingRequest = readingVersion, next = query(oldestSnapshot.value.beforeCursor)
   loadingHistory.value = true
-  try { const data = await readRemote(next); guard(request); if (!pages.value.some(page => JSON.stringify(page.query) === JSON.stringify(next))) pages.value.unshift({ query: next, snapshot: data }); if (pages.value.length > 4) { pages.value.pop(); historyWindow.value = true }; await restoreScroll(readingRequest === readingVersion ? saved : { ...reading }) }
+  try {
+    const data = await readRemote(next); guard(request)
+    if (oldestSnapshot.value?.beforeCursor !== next.beforeCursor) return
+    const current = snapshots.value.map(page => ({ query: page.query, snapshot: page.data }))
+    pages.value = [{ query: next, snapshot: data }, ...current].slice(0, 4)
+    if (current.length >= 4) historyWindow.value = true
+    await restoreScroll(readingRequest === readingVersion ? saved : { ...reading })
+  }
   catch (failure) { if (!disposed && request === version) error.value = failure.message } finally { if (!disposed && request === version) loadingHistory.value = false }
 }
 async function latest(options) {
@@ -1057,7 +1062,7 @@ async function quickRewind(message) {
 }
 async function quickNewConversation() { pickerAgent.value = selection.value?.agentId || remoteState.activeAgentId; await createConversation(); if (threadError.value) error.value = threadError.value }
 async function conversationUpdated(change) {
-  if (change?.kind === 'rewind') await latest()
+  if (change?.kind === 'rewind' || (change?.kind === 'regenerate' && (historyWindow.value || pages.value.length > 1))) await latest()
   else if (change?.kind === 'regenerate') await refreshConversation()
   // edit 已由 performRemote 用服务端返回直接局部更新内存投影，不再重复拉取整页 24 条消息。
   await composerTools.value?.refresh?.()
