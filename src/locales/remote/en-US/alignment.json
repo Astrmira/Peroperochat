@@ -17,6 +17,7 @@
   "外部服务与连接状态": "External services and connection status",
   "查看已注册的工具": "View registered tools",
   "选中的 Skills 会将完整指引加入当前会话。工具权限仍由工具设置管理。": "Selected Skills add their full instructions to this conversation. Tool permissions are managed in tool settings.",
+  "技能已暂停。切回聊天或工作模式后，会继续使用已选技能。": "Skills are paused. Switch back to Chat or Work to use your selected skills again.",
   "查找技能": "Search skills",
   "当前会话没有可选技能": "No skills are available for this conversation",
   "保存技能选择": "Save skill selection",

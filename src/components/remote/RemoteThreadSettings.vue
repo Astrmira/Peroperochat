@@ -28,7 +28,7 @@
       </section>
       <p v-if="!toolSections.length" class="room-empty">{{ tr('没有匹配的工具') }}</p>
     </form>
-    <RemoteThreadSkills v-if="skillsVisited" v-show="panel === 'skills'" ref="skillsPanel" :thread-id="threadId" @updated="$emit('updated')" @pending="$emit('pending')" />
+    <RemoteThreadSkills v-if="skillsVisited" v-show="panel === 'skills'" ref="skillsPanel" :thread-id="threadId" :paused="skillsPaused" @updated="$emit('updated')" @pending="$emit('pending')" />
     <section v-if="panel === 'execution' && settings"><form @submit.prevent="saveExecution"><h2>{{ t('工具执行方式') }}</h2><div class="remote-execution-options"><label v-for="choice in executionChoices" :key="choice.value" :class="{ selected: execution.mode === choice.value }"><input v-model="execution.mode" type="radio" :value="choice.value" name="execution-mode" :disabled="busy || unresolved" /><strong>{{ t(choice.label) }}</strong><small>{{ t(executionHelp[choice.value]) }}</small></label></div><RemoteAction icon="shield" tone="primary" type="submit" :disabled="busy || unresolved || execution.mode === savedExecution">{{ t('保存执行方式') }}</RemoteAction></form><h2>{{ t('当前执行') }}</h2><div class="remote-purpose-actions"><RemoteAction icon="stop" :disabled="busy || unresolved" @click="confirmation = 'pause'">{{ t('暂停') }}</RemoteAction><RemoteAction icon="send" :disabled="busy || unresolved" @click="confirmation = 'resume'">{{ t('继续') }}</RemoteAction></div><form @submit.prevent="inject"><label class="remote-field">{{ t('追加执行指令') }}<textarea v-model="instruction" rows="3" maxlength="16000" /></label><RemoteAction icon="send" type="submit" :disabled="busy || unresolved || !instruction.trim()">{{ t('追加指令') }}</RemoteAction></form></section>
     <section v-if="panel === 'context'"><h2>{{ t('上下文与记录') }}</h2><div class="remote-purpose-actions"><RemoteAction icon="brain" :disabled="busy" @click="inspect('thread.flow')">{{ t('查看心流') }}</RemoteAction><RemoteAction icon="tasks" :disabled="busy" @click="inspect('thread.tokens')">Token 预算</RemoteAction><RemoteAction icon="download" :disabled="busy" @click="exportHistory">{{ t('导出完整会话') }}</RemoteAction><RemoteAction v-if="exporting" icon="close" @click="cancelExport = true">{{ t('取消导出') }}</RemoteAction></div><details class="remote-secondary-operations"><summary><RemoteIcon name="shield" />{{ t('会话维护') }}</summary><p class="remote-help">{{ t('清空心流会影响此会话角色后续使用的上下文状态。') }}</p><RemoteAction icon="trash" tone="danger" :disabled="busy || unresolved" @click="confirmation = 'flow'">{{ t('清空会话心流') }}</RemoteAction></details></section>
     <RoomDrawer v-if="confirmation" :title="t('确认会话操作')" :busy="busy" @close="confirmation = null"><RemoteFeedback :message="error" /><p>{{ confirmation === 'execution' ? t(executionHelp[execution.mode]) : confirmation === 'flow' ? t('清空此会话角色的心流状态？') : confirmation === 'pause' ? t('暂停此会话的当前执行？') : t('继续此会话的执行？') }}</p><RemoteAction icon="check" :tone="confirmation === 'flow' ? 'danger' : 'primary'" :disabled="busy || unresolved" @click="confirm">{{ confirmation === 'flow' ? t('确认清空') : t('确认修改') }}</RemoteAction></RoomDrawer>
@@ -54,10 +54,11 @@ import { groupToolList, toolListState } from '../../utils/toolList'
 import { t } from '../../i18n/remote'
 const tr = (key, values = []) => t(key, values, 'tools')
 const online = computed(() => remoteState.connection === 'online')
-const props = defineProps({ threadId: { type: String, required: true }, agentId: String })
+const props = defineProps({ threadId: { type: String, required: true }, agentId: String, interactionMode: String })
 const emit = defineEmits(['close', 'updated', 'pending'])
 const { token, read, write, run, guard, busy, error, unresolved, fail } = useRemoteManagement()
 const settings = ref(null), execution = ref({ mode: 'manual' }), disabledTools = ref([]), instruction = ref(''), result = ref(undefined), confirmation = ref(null), notice = ref('')
+const skillsPaused = computed(() => ['solo', 'minimal'].includes(props.interactionMode || settings.value?.interactionMode))
 const skillsPanel = ref(null), skillsVisited = ref(false)
 const panel = ref('tools'), toolSearch = ref(''), savedTools = ref('[]'), savedExecution = ref('manual'), leaving = ref(false), resultOperation = ref('')
 function selectPanel(id) { panel.value = id; if (id === 'skills') skillsVisited.value = true }

@@ -182,7 +182,12 @@ impl Action {
                 if order.len()>100 || order.iter().any(|item|segment(&item.id).is_err() || item.revision==0 || item.revision>9_007_199_254_740_991 || !ids.insert(&item.id)) {return Err(invalid());}
                 ("POST",format!("/chat/queue/{}/order",segment(thread_id)?),json!({"order":order}))
             },
-            Self::InteractionMode {id,mode}=> {if !["minimal","chat","work"].contains(&mode.as_str()) {return Err(invalid());}("PUT",format!("/chat/threads/{}/interaction-mode",segment(id)?),json!({"interactionMode":mode}))},
+            Self::InteractionMode {id,mode} => {
+                if !matches!(mode.as_str(), "solo" | "minimal" | "chat" | "work") {
+                    return Err(invalid());
+                }
+                ("PUT", format!("/chat/threads/{}/interaction-mode", segment(id)?), json!({"interactionMode": mode}))
+            },
             Self::ExecutionMode {id,mode}=> {if !["manual","auto","auto_approve","full"].contains(&mode.as_str()) {return Err(invalid());}("PUT",format!("/chat/threads/{}/execution-mode",segment(id)?),json!({"executionMode":mode}))},
             Self::ThreadTools {id,disabled_tools}=> {if disabled_tools.len()>500 {return Err(invalid());}("PUT",format!("/chat/threads/{}/tools",segment(id)?),json!({"disabledTools":disabled_tools}))},
             Self::EditMessage {thread_id,id,content,expected_revision}=> {
@@ -229,6 +234,17 @@ fn invalid()->ChatError {ChatError::new("INVALID_INPUT","远程操作参数无�
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interaction_modes_use_the_thread_endpoint() {
+        for mode in ["solo", "minimal", "chat", "work"] {
+            let action: Action = serde_json::from_value(json!({"kind": "interaction_mode", "id": "thread-2", "mode": mode})).unwrap();
+            let route = action.route().unwrap();
+            assert_eq!(route.method, reqwest::Method::PUT);
+            assert_eq!(route.path, "/chat/threads/thread-2/interaction-mode");
+            assert_eq!(route.body, Some(json!({"interactionMode": mode})));
+        }
+        assert!(Action::InteractionMode { id: "thread-2".into(), mode: "group".into() }.route().is_err());
+    }
     #[test]
     fn task_queries_keep_server_history_filters_parent_scope_and_legacy_cache_keys() {
         let legacy=json!({"kind":"tasks","agentId":null,"status":null,"page":1,"pageSize":30});

@@ -2,16 +2,16 @@
   <section class="remote-thread-skills">
     <RemoteFeedback :message="error" />
     <RemoteFeedback :message="notice" tone="success" />
-    <p class="remote-help">{{ tr('选中的 Skills 会将完整指引加入当前会话。工具权限仍由工具设置管理。') }}</p>
+    <p class="remote-help">{{ paused ? tr('技能已暂停。切回聊天或工作模式后，会继续使用已选技能。') : tr('选中的 Skills 会将完整指引加入当前会话。工具权限仍由工具设置管理。') }}</p>
     <label class="remote-search"><RemoteIcon name="search" /><input v-model="search" :placeholder="tr('查找技能')" /></label>
     <article v-for="skill in visible" :key="skill.id" class="remote-manager-card">
-      <header class="remote-purpose-actions"><strong>{{ skill.name || skill.id }}</strong><RoomSwitch :model-value="selected.includes(skill.id)" :label="skill.name || skill.id" :disabled="busy || unresolved || !online" @update:model-value="toggle(skill.id, $event)" /></header>
+      <header class="remote-purpose-actions"><strong>{{ skill.name || skill.id }}</strong><RoomSwitch :model-value="selected.includes(skill.id)" :label="skill.name || skill.id" :disabled="paused || busy || unresolved || !online" @update:model-value="toggle(skill.id, $event)" /></header>
       <p>{{ skill.description }}</p>
     </article>
     <p v-if="data && !visible.length" class="room-empty">{{ tr('当前会话没有可选技能') }}</p>
     <div class="remote-purpose-actions">
       <RemoteAction icon="refresh" :disabled="busy" @click="run(load)">{{ t('刷新') }}</RemoteAction>
-      <RemoteAction icon="check" tone="primary" :disabled="busy || unresolved || !online || !hasChanges" @click="run(save)">{{ tr('保存技能选择') }}</RemoteAction>
+      <RemoteAction icon="check" tone="primary" :disabled="paused || busy || unresolved || !online || !hasChanges" @click="run(save)">{{ tr('保存技能选择') }}</RemoteAction>
       <RemoteAction v-if="unresolved" icon="alert" @click="$emit('pending')">{{ tr('查看操作状态') }}</RemoteAction>
     </div>
   </section>
@@ -26,7 +26,7 @@ import { useRemoteManagement } from '../../composables/useRemoteManagement'
 import { remoteState } from '../../stores/remote'
 import { t } from '../../i18n/remote'
 
-const props = defineProps({ threadId: { type: String, required: true } })
+const props = defineProps({ threadId: { type: String, required: true }, paused: Boolean })
 const emit = defineEmits(['updated', 'pending'])
 const { read, write, run, guard, busy, error, unresolved } = useRemoteManagement()
 const tr = (source, values = []) => t(source, values, 'alignment')
@@ -48,6 +48,7 @@ async function load() {
   install(await read('thread.skills', { id: props.threadId }))
 }
 async function save() {
+  if (props.paused) return
   const value = await write('thread.save_skills', { id: props.threadId, body: { enabledSkills: [...selected.value] } })
   guard(); install(value)
   notice.value = tr('技能选择已保存，下次回复生效')

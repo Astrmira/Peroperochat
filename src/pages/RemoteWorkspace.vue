@@ -182,7 +182,7 @@
     <RoomDrawer v-if="drawer === 'reset'" :title="t('重置本机会话记录？')" :tone="tone" @close="drawer = null"><p>{{ t('将清除此会话在手机上的草稿、附件草稿和阅读位置，远程消息仍由 infOS 保存。') }}</p><RemoteFeedback :message="error" /><button class="room-danger-button" :disabled="busy || uploading" @click="resetSession">{{ t('确认重置') }}</button></RoomDrawer>
     <RoomDrawer v-if="drawer === 'image-mode'" :title="t('图片识别方式')" :subtitle="t('用于接下来发送的图片')" :tone="tone" @close="drawer = null"><RemoteSelect v-model="imageMode" :label="t('图片识别方式')" :options="imageModeOptions" /></RoomDrawer>
     <RemoteConnections v-if="drawer === 'connections'" :prepare-switch="prepareModeSwitch" @close="drawer = null" />
-    <RemoteThreadSettings v-if="drawer === 'thread-settings' && selection" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" @close="drawer = null" @pending="showManagementPending" />
+    <RemoteThreadSettings v-if="drawer === 'thread-settings' && selection" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :interaction-mode="selectedThread.interactionMode" @close="drawer = null" @pending="showManagementPending" />
     <RemoteMessageActions v-if="(drawer === 'message' || drawer === 'rewind') && selection" :key="`${selection.threadId}:${messageAction?.messageId || 'all'}:${messageActionView}:${messageActionPlanId || ''}`" :thread-id="selection.threadId" :agent-id="selection.agentId" :blocked="busy || !online" :message="drawer === 'rewind' ? null : messageAction" :can-fork="selectedThread.canFork === true" :thread-kind="selectedThread.threadKind || ''" :initial-view="messageActionView" :initial-preview="messageActionPreview" :initial-plan-id="messageActionPlanId" @forked="openForkedThread" @close="closeMessageAction" @updated="conversationUpdated" @pending="showManagementPending" />
     <RemoteVoiceInput v-if="drawer === 'voice-input' && selection" :key="selection.threadId" :blocked="!online || !verified" @close="drawer = null" @transcript="applyTranscript" @pending="showManagementPending" @configure="drawer = null; openManagement('voice')" />
     <RemoteBubbleMenu :open="bubbleMenu.open" :anchor="bubbleMenu.anchor" :items="bubbleMenuItems" @close="closeBubbleMenu" @select="handleBubbleMenuSelect" />
@@ -324,7 +324,7 @@ const agent = computed(() => {
 const { display, theme, background, ready: themeReady, saving: themeSaving, error: themeError, restore: restoreTheme, save: persistTheme } = useRemoteTheme(computed(() => agent.value?.id))
 const tone = computed(() => theme.value.mode === 'dark' ? 'nana' : 'pero')
 const selectedThread = computed(() => remoteViews.get(JSON.stringify({ kind: 'thread', id: selection.value?.threadId }))?.data?.thread || {})
-const interactionMode = computed(() => selection.value ? remoteViews.get(JSON.stringify({ kind: 'thread', id: selection.value.threadId }))?.data?.thread?.interactionMode || 'chat' : 'chat')
+const interactionMode = computed(() => selectedThread.value.interactionMode || 'chat')
 const characterQuery = computed(() => agent.value ? { kind: 'agent_state', id: agent.value.id, threadId: selection.value?.agentId === agent.value.id ? selection.value.threadId : null } : null)
 const characterState = computed(() => characterQuery.value ? remoteViews.get(JSON.stringify(characterQuery.value))?.data : null)
 const transcriptExecutions = computed(() => historyWindow.value ? [] : [...remoteExecutions.values()].filter(item => item.threadId === selection.value?.threadId))
@@ -441,7 +441,11 @@ async function setInteraction(mode) {
   changingInteraction.value = true; error.value = ''
   // performRemote 已在内存局部更新 interactionMode，无需再额外串行阻塞一次 GET /threads/:id。
   try { await performRemote({ kind: 'interaction_mode', id, mode }); guard(request) }
-  catch (failure) { if (!disposed && request === version) error.value = failure.message }
+  catch (failure) {
+    if (!disposed && request === version) error.value = mode === 'solo' && failure.code === 'REMOTE_INVALID_INPUT'
+      ? t('请确认 infOS 已更新至 0.9.18 或更高版本，并在回复结束后切换单聊。')
+      : failure.message
+  }
   finally { if (!disposed) changingInteraction.value = false }
 }
 function resetTaskDraft() { taskTitle.value = ''; taskInstruction.value = ''; taskSuccessCriteria.value = ''; taskCompletion.value = 'notify'; taskPriority.value = 5; taskDeadline.value = ''; taskRecovery.value = 'confirm' }

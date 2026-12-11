@@ -683,7 +683,7 @@ export async function performRemote(action, options) {
       scope = { kinds: ['conversation', 'agent_state'], threadId: action.threadId }
     }
     if (action.kind === 'interaction_mode') {
-      patchThreadMetadata(action.id, thread => ({ ...thread, ...(result.data?.thread || {}), interactionMode: result.data?.thread?.interactionMode || action.mode }))
+      patchThreadMetadata(action.id, thread => ({ ...thread, ...(result.data?.thread || {}), interactionMode: result.data?.interactionMode ?? result.data?.thread?.interactionMode ?? action.mode }))
     }
     if (action.kind === 'execution_mode') {
       patchThreadMetadata(action.id, thread => ({ ...thread, ...(result.data?.thread || {}), executionMode: result.data?.thread?.executionMode || action.mode }))

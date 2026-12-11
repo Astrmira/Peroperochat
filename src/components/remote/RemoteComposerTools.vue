@@ -52,8 +52,13 @@ const token = currentToken(), root = ref(null), budget = ref(null), budgetError 
 const recoveryOpen = ref(false)
 const answerPreferencesOpen = ref(false), answerPreferences = ref(null)
 const tr = source => t(source, [], 'answer-preferences')
-const modeOptions = computed(() => [{ value: 'minimal', label: t('极简'), description: t('轻量对话') }, { value: 'chat', label: t('聊天'), description: t('日常交流') }, { value: 'work', label: t('工作'), description: t('处理任务与工具操作') }])
-const modeIcon = computed(() => props.interactionMode === 'work' ? 'code' : 'chat')
+const modeOptions = computed(() => [
+  { value: 'solo', icon: 'heart', label: t('单聊', [], 'ui'), description: t('专注对话，角色直接回复') },
+  { value: 'minimal', icon: 'leaf', label: t('极简'), description: t('轻量对话') },
+  { value: 'chat', icon: 'chat', label: t('聊天'), description: t('日常交流') },
+  { value: 'work', icon: 'code', label: t('工作'), description: t('处理任务与工具操作') },
+])
+const modeIcon = computed(() => modeOptions.value.find(option => option.value === props.interactionMode)?.icon || 'chat')
 const budgetLabel = computed(() => budget.value?.maxInputTokens > 0 ? `${compact(budget.value.usedTokens)} / ${compact(budget.value.maxInputTokens)}` : props.running ? t('生成中') : t('上下文'))
 let timer, request = 0, disposed = false
 
