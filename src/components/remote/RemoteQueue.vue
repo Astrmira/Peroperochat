@@ -36,10 +36,10 @@ import RoomDrawer from '../companion/RoomDrawer.vue'
 import ElapsedTime from '../companion/ElapsedTime.vue'
 import { t } from '../../i18n/remote'
 import { remoteFeedbackMessage } from '../../services/remoteFeedback.js'
-import { remoteState, remoteViews, remoteExecutions, remoteUnavailableThreads, readRemote, performRemote, installQueuedLive } from '../../stores/remote'
+import { remoteState, remoteViews, remoteUnavailableThreads, readRemote, performRemote } from '../../stores/remote'
 import { currentToken, assertToken } from '../../stores/mode'
 import { remoteStatus } from '../../utils/remoteMarkdown'
-const props = defineProps({ threadId: { type: String, required: true }, agentId: { type: String, required: true }, visible: Boolean })
+const props = defineProps({ threadId: { type: String, required: true }, visible: Boolean })
 const emit = defineEmits(['updated', 'pending'])
 const token = currentToken(), query = { kind: 'queue', id: props.threadId }
 const queueView = computed(() => remoteViews.get(JSON.stringify(query)))
@@ -73,10 +73,7 @@ async function refresh() {
     if (!Array.isArray(next?.items)) return
     const running = next.items.find(item => item.state === 'running')?.id || ''
     if (next.active || running) {
-      const live = await readRemote({ kind: 'queue_live', id: props.threadId }, { allowCached: false }); guard()
-      if (live && live.principalId === props.agentId) installQueuedLive(live)
-    } else {
-      for (const execution of remoteExecutions.values()) if (execution.requestId.startsWith('queue-live:') && execution.threadId === props.threadId && execution.state === 'observing') { execution.state = 'completed'; execution.needsRefresh = true }
+      await readRemote({ kind: 'queue_live', id: props.threadId }, { allowCached: false }); guard()
     }
     if (running !== previousRun) { previousRun = running; emit('updated') }
   } catch (failure) { if (!disposed) error.value = failure.message }

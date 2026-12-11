@@ -56,7 +56,7 @@
       <Transition name="soft-float"><button v-if="selection && (!atEnd || historyWindow)" class="remote-jump-latest" @click="latest"><RoomIcon name="down" />{{ busy && !historyWindow ? t('回复还在继续 · 回到底部') : t('回到最新') }}</button></Transition>
       </div>
       <div v-if="selection" ref="composerDock" class="chat-composer-dock">
-      <RemoteQueue v-if="queueReady" ref="queuePanel" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :visible="tab === 'chat'" @updated="refreshConversation" @pending="showManagementPending" />
+      <RemoteQueue v-if="queueReady" ref="queuePanel" :key="selection.threadId" :thread-id="selection.threadId" :visible="tab === 'chat'" @updated="refreshConversation" @pending="showManagementPending" />
       <form class="chat-composer" @submit.prevent="send">
         <RemoteComposerTools ref="composerTools" :key="selection.threadId" :thread-id="selection.threadId" :agent-id="selection.agentId" :content="draft" :blocked="!online || !verified || uploading || !!sending || recoveringOutgoing" :attach-disabled="!online || !verified || uploading || recoveringOutgoing || sending?.phase === 'preparing' || attachments.length >= 5" :running="busy" :interaction-mode="interactionMode" :mode-disabled="!online || !verified || busy || changingInteraction" :image-label="imageModeOptions.find(item => item.value === imageMode)?.label" @attach="fileInput?.click()" @actions="drawer = 'actions'" @interaction="setInteraction" @image-mode="drawer = 'image-mode'" @settings="drawer = 'thread-settings'" @voice="drawer = 'voice-input'" @new-thread="quickNewConversation" @clear="draft = ''; draftChanged()" @workbench="openManagement('workbench')" @capabilities="inputCapabilities = $event" @busy="controlsBusy = $event" @pending="showManagementPending" @restore="restoreRegeneration">
         <div v-if="workspaceContext" class="remote-draft-attachments"><span><RoomIcon name="files" />{{ t('工作台') }} · {{ workspaceContextLabel }}<button type="button" :disabled="recoveringOutgoing || sending?.phase === 'preparing'" :aria-label="t('移除工作台引用')" @click="workspaceContext = null; draftChanged()"><RoomIcon name="close" /></button></span></div>
@@ -233,7 +233,7 @@ import { useRoomViewport } from '../composables/useRoomViewport'
 import { currentToken, assertToken } from '../stores/mode'
 import { remoteClient, remoteConnections } from '../services/remote'
 import { readPresentation, writePresentation } from '../services/remotePresentation'
-import { remoteUserSubmissionId } from '../services/remoteSurface'
+import { interimNarrationIds, matchesSideReply, remoteUserSubmissionId } from '../services/remoteSurface'
 import { remoteConversationPages } from '../services/remoteConversationWindow.js'
 import { uploadRemoteFile } from '../services/remoteMedia'
 import { remoteConversationPageSize, remoteState, remoteViews, remoteExecutions, remoteOutgoingMessages, remoteThreadGenerations, applyRemoteQueueSnapshot, stageRemoteChat, remotePendingRequests, remoteNotifications, remoteUnavailableThreads, focusRemoteThread, suspendRemote, retryRemoteThreadReads, retireRemoteThread, readRemote, sendRemoteChat, performRemote, initializeRemote, reconnectRemote, resumeRemote, reconcileRemotePendingRequests, dismissRemoteRequest, refreshRemoteNotifications, refreshRemotePendingRequests } from '../stores/remote'
@@ -365,8 +365,17 @@ const rows = computed(() => {
   }
   for (const execution of transcriptExecutions.value) {
     for (const id of execution.presentation.deletedMessageIds) deleted.add(id)
+  }
+  const replies = new Map()
+  for (const surface of descriptors.values()) {
+    const message = messages.get(surface.messageId)
+    if (message?.role === 'assistant' && message.pairId && !deleted.has(message.messageId)) replies.set(message.pairId, surface)
+  }
+  for (const execution of transcriptExecutions.value) {
     for (const surface of execution.presentation.surfaces.values()) {
-      if (!surface.messageId && ['open', 'failed'].includes(surface.state) && execution.state === 'observing') descriptors.set(surface.surfaceId, surface)
+      if (surface.messageId || execution.state !== 'observing' || !['open', 'failed'].includes(surface.state)) continue
+      const committed = replies.get(surface.pairId)
+      if (!committed || !matchesSideReply(surface, messages.get(committed.messageId), committed)) descriptors.set(surface.surfaceId, surface)
     }
   }
   const channel = remoteViews.get(JSON.stringify({ kind: 'thread', id: selection.value?.threadId }))?.data?.thread?.channel
@@ -466,15 +475,21 @@ function messageTime(value) { const date = new Date(value); return Number.isNaN(
 function dayKey(value) { const date = new Date(value); return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` }
 function dayLabel(value) { if (!dayKey(value)) return ''; const date = new Date(value), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1); return dayKey(date) === dayKey(today) ? t('今天') : dayKey(date) === dayKey(yesterday) ? t('昨天') : date.toLocaleDateString([], { ...(date.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}), month: 'long', day: 'numeric' }) }
 function rowCopyText(row) {
-  if (row?.message?.content) return row.message.content
-  return (row?.surface?.nodes || []).filter(node => node.kind === 'markdown' && node.props?.source).map(node => node.props.source).join('\n\n')
+  const nodes = row?.surface?.nodes || []
+  const interim = interimNarrationIds(nodes)
+  if (!interim.size && row?.message?.content) return row.message.content
+  return nodes.filter(node => node.kind === 'markdown' && node.props?.source && !interim.has(node.nodeId))
+    .map(node => node.props.source).join('\n\n')
 }
 async function copyReply(row) {
   try { await navigator.clipboard.writeText(rowCopyText(row) || ''); guard(); copiedMessage.value = row.surface.surfaceId; clearTimeout(copyTimer); copyTimer = setTimeout(() => { copiedMessage.value = null }, 1800) }
   catch { if (!disposed) error.value = '没能复制，可以长按文字选择。' }
 }
 const processNodeKinds = new Set(['native-reasoning', 'thinking', 'tool-call', 'tool-result', 'model-retry'])
-function hasProcessTrace(row) { return !!(row?.surface?.nodes || []).some(node => processNodeKinds.has(node.kind)) }
+function hasProcessTrace(row) {
+  const nodes = row?.surface?.nodes || []
+  return nodes.some(node => processNodeKinds.has(node.kind)) || interimNarrationIds(nodes).size > 0
+}
 function speechIdFor(row) { return `reply:${row?.surface?.surfaceId || ''}` }
 function isSpeakingRow(row) { return !!row && remoteSpeech.id === speechIdFor(row) && ['loading', 'playing'].includes(remoteSpeech.status) }
 const bubbleMenuItems = computed(() => {

@@ -427,6 +427,7 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
     return current?.data ?? saved.data
   }
   const requestVersion = ++readVersion
+  const observersAtRead = ['queue', 'queue_live'].includes(query.kind) ? new Set(queueObservers(query.id)) : null
   remoteViews.set(id, { ...previous, query, requestVersion, loading: true, error: null })
   try {
     if (!cachedOnly && allowCached && previous?.data == null) {
@@ -451,8 +452,8 @@ export async function readRemote(query, { cachedOnly = false, allowCached = true
     assertReadable(query)
     if (remoteViews.get(id)?.requestVersion === requestVersion) {
       remoteViews.set(id, { query, requestVersion, loading: false, data: result.data, cached: result.cached, stale: result.cached, error: null })
-      if (!result.cached && !cachedOnly && query.kind === 'queue_live') installQueuedLive(result.data, query.id)
-      if (!result.cached && !cachedOnly && query.kind === 'queue' && !result.data?.active && !result.data?.items?.some(item => item.state === 'running')) installQueuedLive(null, query.id)
+      if (!result.cached && !cachedOnly && query.kind === 'queue_live') installQueuedLive(result.data, query.id, observersAtRead)
+      if (!result.cached && !cachedOnly && query.kind === 'queue' && !result.data?.active && !result.data?.items?.some(item => item.state === 'running')) installQueuedLive(null, query.id, observersAtRead)
       if (query.kind === 'conversation' && !query.beforeCursor && !result.cached && !cachedOnly) {
         for (const execution of remoteExecutions.values()) {
           if (execution.threadId !== query.id) continue
@@ -847,12 +848,21 @@ function queueExecution(id, threadId) {
   }
   return remoteExecutions.get(key)
 }
-export function installQueuedLive(surface, threadId = surface?.threadId) {
-  if (!threadId) return
+function queueObservers(threadId) {
+  return [...remoteExecutions.values()].filter(execution => execution.threadId === threadId &&
+    execution.requestId.startsWith('queue-live:') && execution.state === 'observing')
+}
+function installQueuedLive(surface, threadId, observersAtRead) {
+  if (!threadId || (surface && surface.threadId !== threadId)) return
   if (!trackThreadGeneration(threadId, surface?.threadGeneration)) return
+  // 已结束的旧回合可能还有轮询在途，先丢弃它，避免顺带关闭正在运行的下一回合。
+  const known = surface && remoteExecutions.get(`queue-live:${surface.surfaceId}`)
+  if (known && (known.presentation.retired.get(surface.surfaceId) === surface.generation ||
+    (known.state !== 'observing' && known.presentation.surfaces.get(surface.surfaceId)?.generation === surface.generation))) return
+  const observers = queueObservers(threadId)
+  if (observers.some(execution => execution !== known && !observersAtRead.has(execution))) return
   let retired = false
-  for (const execution of remoteExecutions.values()) {
-    if (execution.threadId !== threadId || !execution.requestId.startsWith('queue-live:') || execution.state !== 'observing') continue
+  for (const execution of observers) {
     if (surface?.state === 'open' && execution.requestId === `queue-live:${surface.surfaceId}`) continue
     execution.state = 'completed'; execution.needsRefresh = true; retired = true
   }
@@ -863,7 +873,6 @@ export function installQueuedLive(surface, threadId = surface?.threadId) {
   if (!surface || surface.state !== 'open') return
   const execution = queueExecution(surface.surfaceId, surface.threadId)
   if (!execution) return
-  if (execution.presentation.retired.get(surface.surfaceId) === surface.generation) return
   const current = execution.presentation.surfaces.get(surface.surfaceId)
   if (current?.generation === surface.generation && current.sequence >= surface.sequence) return
   installRemoteProjection(execution.presentation, { protocolVersion: 1, threadId: surface.threadId, threadGeneration: surface.threadGeneration, surfaces: [surface] })

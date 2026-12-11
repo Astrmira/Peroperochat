@@ -46,6 +46,7 @@ import { t } from '../../i18n/remote'
 import RemoteReasoning from './RemoteReasoning.vue'
 import RemoteRunStatus from './RemoteRunStatus.vue'
 import { traceRows } from '../../utils/remoteTrace'
+import { interimNarrationIds } from '../../services/remoteSurface'
 import { remoteStatus } from '../../utils/remoteMarkdown'
 import { filesFromTool } from '../../services/remoteResources'
 import '../../styles/remote-trace.css'
@@ -71,9 +72,10 @@ const displayNodes = computed(() => {
   return rows
 })
 const processKinds = new Set(['native-reasoning', 'thinking', 'tool-group', 'model-retry'])
+const interim = computed(() => interimNarrationIds(props.surface.nodes))
 // 极简对话视图默认隐藏思考和工具调用，保留工具交付的文件与需要用户交互的卡片；详情抽屉则专门展示过程节点。
 const visibleNodes = computed(() => {
-  if (props.processOnly) return displayNodes.value.filter(node => processKinds.has(node.kind))
+  if (props.processOnly) return displayNodes.value.filter(node => processKinds.has(node.kind) || interim.value.has(node.nodeId))
   if (!props.minimal) return displayNodes.value
   const out = []
   for (const node of displayNodes.value) {
@@ -81,7 +83,7 @@ const visibleNodes = computed(() => {
       for (const file of groupFiles(node)) out.push({ kind: 'tool-file', nodeId: `tool-file:${node.nodeId}:${file.id}`, file })
       continue
     }
-    if (processKinds.has(node.kind) || node.kind === 'status') continue
+    if (processKinds.has(node.kind) || node.kind === 'status' || interim.value.has(node.nodeId)) continue
     if (node.kind === 'markdown' && !String(node.props.source || '').trim()) continue
     out.push(node)
   }

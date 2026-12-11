@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRemoteSurfaceState, applyRemoteFrame, installRemoteProjection, remoteUserSubmissionId } from '../src/services/remoteSurface.js'
+import { createRemoteSurfaceState, applyRemoteFrame, installRemoteProjection, remoteUserSubmissionId, matchesSideReply } from '../src/services/remoteSurface.js'
 import { remoteConversationPages } from '../src/services/remoteConversationWindow.js'
 
 function snapshot(generation, messages, deletedMessageIds = []) {
@@ -20,6 +20,33 @@ function frame(type, projection) {
 }
 
 const headQuery = { kind: 'conversation', id: 'thread-a', beforeCursor: null, pageSize: 2 }
+
+test('侧对话预览只匹配同一消息对、角色和会话代次的持久回复', () => {
+  const state = createRemoteSurfaceState()
+  const message = { messageId: '20', role: 'assistant', threadId: 'thread-a', pairId: 'queue_2', revision: 1 }
+  const projection = snapshot(3, [message])
+  const committed = { ...projection.surfaces[0], threadGeneration: 3 }
+  const open = { ...frame('surface.open', projection), operation: {
+    type: 'surface.open', threadId: 'thread-a', principalId: 'pero', pairId: 'queue_2',
+  } }
+  applyRemoteFrame(state, open)
+  const preview = state.surfaces.get(open.surfaceId)
+  assert.equal(matchesSideReply(preview, message, committed), true)
+  assert.equal(matchesSideReply(preview, { ...message, role: 'user' }, committed), false)
+  assert.equal(matchesSideReply(preview, { ...message, pairId: 'queue_1' }, committed), false)
+  assert.equal(matchesSideReply(preview, message, { ...committed, threadGeneration: 2 }), false)
+  assert.equal(matchesSideReply(preview, message, { ...committed, principalId: 'another' }), false)
+  assert.equal(matchesSideReply({ ...preview, pairId: undefined }, message, committed), false)
+
+  for (const terminal of ['surface.settled', 'surface.dispose']) {
+    const run = createRemoteSurfaceState()
+    applyRemoteFrame(run, open)
+    applyRemoteFrame(run, { ...frame(terminal, projection), sequence: 2, revision: 2 })
+    applyRemoteFrame(run, open)
+    installRemoteProjection(run, { ...projection, surfaces: [committed, preview] }, { merge: true })
+    assert.deepEqual([...run.surfaces.keys()], [committed.surfaceId])
+  }
+})
 const page = (data, beforeCursor = null) => ({ data, query: { ...headQuery, beforeCursor } })
 function history(ids, seconds, hasMoreBefore = false) {
   return { ...snapshot(1, ids.map(messageId => ({ messageId, revision: 1 }))),

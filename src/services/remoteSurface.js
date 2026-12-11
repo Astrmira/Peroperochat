@@ -17,6 +17,35 @@ function descriptorView(surface) {
 }
 export function createRemoteSurfaceState() { return { surfaces: new Map(), messages: new Map(), retired: new Map(), deletedMessageIds: new Set(), latestSnapshot: null, threadId: null, threadGeneration: 0, needsRefresh: false } }
 
+function retirePreview(state, frame) {
+  const current = state.surfaces.get(frame.surfaceId)
+  if (current && current.generation !== frame.generation) return
+  if (!current?.messageId) state.surfaces.delete(frame.surfaceId)
+  state.retired.set(frame.surfaceId, frame.generation)
+  if (state.retired.size > 500) state.retired.delete(state.retired.keys().next().value)
+}
+
+// 完成工具交付后，中间叙述可在详情查看；分段续写保留各段，只收起已被最终正文完整覆盖的部分。
+export function interimNarrationIds(nodes) {
+  const markdown = nodes.filter(node => node.kind === 'markdown' && typeof node.props.source === 'string' && node.props.source.trim())
+  const final = markdown.filter(node => node.props.final === true)
+  const interim = markdown.filter(node => node.props.final === false)
+  if (!final.length || !interim.length) return new Set()
+  const texts = new Set(final.map(node => node.props.source.trim()))
+  const grouped = texts.has(interim.map(node => node.props.source).join('').trim())
+  const delivered = nodes.some(node => node.kind === 'tool-call' && node.props.name === 'finish_task' && node.props.state === 'completed')
+  return new Set(interim.filter(node => delivered || grouped || texts.has(node.props.source.trim())).map(node => node.nodeId))
+}
+
+// 只按服务端明确给出的消息对身份衔接侧对话预览，文案相同的独立回复各自保留。
+export function matchesSideReply(preview, message, committed) {
+  if (!message || !committed) return false
+  return typeof preview.pairId === 'string' && !!preview.pairId && preview.pairId === message.pairId &&
+    message.role === 'assistant' && message.threadId === preview.threadId && message.messageId === committed.messageId &&
+    committed.threadId === preview.threadId && committed.principalId === preview.principalId &&
+    committed.threadGeneration === preview.threadGeneration && ['committed', 'failed'].includes(committed.state)
+}
+
 // 主会话按发布身份确认输入，侧会话沿用消息对身份，送达依据为持久提交身份。
 export function remoteUserSubmissionId(message, threadId, threadGeneration) {
   if (message?.role !== 'user' || message.threadId !== threadId) return null
@@ -55,6 +84,7 @@ export function installRemoteProjection(state, projection, { merge = false, comp
   }
   for (const descriptor of projection.surfaces) {
     const surface = descriptorView(descriptor)
+    if (surface.state === 'open' && state.retired.get(surface.surfaceId) === surface.generation) continue
     if (deleted.has(surface.messageId)) continue
     const current = next.get(surface.surfaceId)
     if (current?.generation === surface.generation && current.revision > surface.revision) continue
@@ -84,7 +114,7 @@ export function applyRemoteFrame(state, frame) {
   if (operation.type === 'surface.publish' || operation.type === 'surface.settled') {
     if (frame.threadId && frame.threadId !== operation.snapshot?.threadId) throw protocolError()
     installRemoteProjection(state, operation.snapshot, { merge: true })
-    if (operation.type === 'surface.settled' && !state.surfaces.get(frame.surfaceId)?.messageId) state.surfaces.delete(frame.surfaceId)
+    if (operation.type === 'surface.settled') retirePreview(state, frame)
     return
   }
   if (frame.threadGeneration !== undefined && frame.threadGeneration > state.threadGeneration) {
@@ -99,6 +129,7 @@ export function applyRemoteFrame(state, frame) {
     current = null
   }
   if (current && (current.operationIds.has(frame.operationId) || frame.sequence <= current.sequence)) return
+  if (operation.type === 'surface.dispose') { retirePreview(state, frame); return }
   if (current && frame.sequence !== current.sequence + 1) {
     state.needsRefresh = true
     // 出现缺帧时只接受带完整服务端描述的 commit，其他增量不拼成貌似完整的内容。
@@ -108,14 +139,14 @@ export function applyRemoteFrame(state, frame) {
   let surface
   if (operation.type === 'surface.open') {
     surface = descriptorView({ surfaceId: frame.surfaceId, generation: frame.generation, threadId: operation.threadId, principalId: operation.principalId,
-      executionId: frame.executionId, state: 'open', nodes: operation.nodes || [], sequence: frame.sequence, revision: frame.revision })
+      executionId: frame.executionId, pairId: operation.pairId, threadGeneration: frame.threadGeneration,
+      state: 'open', nodes: operation.nodes || [], sequence: frame.sequence, revision: frame.revision })
   } else if (operation.type === 'surface.commit') {
     surface = descriptorView(operation.surface)
     if (!['committed', 'failed'].includes(surface.state) || (current && (current.threadId !== surface.threadId || current.principalId !== surface.principalId))) throw protocolError()
     if (operation.snapshot) installRemoteProjection(state, operation.snapshot, { merge: true })
     if (state.deletedMessageIds.has(surface.messageId)) {
-      state.surfaces.delete(frame.surfaceId)
-      state.retired.set(frame.surfaceId, frame.generation)
+      retirePreview(state, frame)
       return
     }
     if (operation.message) {
@@ -124,9 +155,7 @@ export function applyRemoteFrame(state, frame) {
     }
     // 流式预览与持久消息使用不同身份；最终描述的序号、版本不可被预览帧覆盖。
     if (frame.surfaceId !== surface.surfaceId) {
-      state.surfaces.delete(frame.surfaceId)
-      state.retired.set(frame.surfaceId, frame.generation)
-      if (state.retired.size > 500) state.retired.delete(state.retired.keys().next().value)
+      retirePreview(state, frame)
     }
     const committed = state.surfaces.get(surface.surfaceId)
     if (!committed || committed.revision <= surface.revision) state.surfaces.set(surface.surfaceId, surface)
@@ -159,9 +188,6 @@ export function applyRemoteFrame(state, frame) {
       surface.nodes = surface.nodes.filter(node => node.kind !== 'status').map(node => node.kind === 'tool-call' && !['completed', 'failed'].includes(node.props.state)
         ? { ...node, props: { ...node.props, state: 'failed' } } : node)
       upsert(surface, { nodeId: `${surface.surfaceId}:error`, kind: 'error', revision: frame.revision, lifecycle: 'stable', props: { code: operation.code, message: operation.message } })
-    } else if (operation.type === 'surface.dispose') {
-      state.surfaces.delete(frame.surfaceId)
-      return
     }
   }
   surface.sequence = frame.sequence
