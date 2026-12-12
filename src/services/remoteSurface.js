@@ -26,8 +26,13 @@ function retirePreview(state, frame) {
 }
 
 // 完成工具交付后，中间叙述可在详情查看；分段续写保留各段，只收起已被最终正文完整覆盖的部分。
-export function interimNarrationIds(nodes) {
+export function interimNarrationIds(nodes, processCollapsed = false) {
   const markdown = nodes.filter(node => node.kind === 'markdown' && typeof node.props.source === 'string' && node.props.source.trim())
+  // 主对话的预览和过渡叙述只在详情展示，兼容旧记录中未标记阶段的正文。
+  if (processCollapsed === true) {
+    return new Set(markdown.filter(({ props }) => props.final === false || (props.phase === 'preview' && props.final !== true))
+      .map(node => node.nodeId))
+  }
   const final = markdown.filter(node => node.props.final === true)
   const interim = markdown.filter(node => node.props.final === false)
   if (!final.length || !interim.length) return new Set()
@@ -139,7 +144,7 @@ export function applyRemoteFrame(state, frame) {
   let surface
   if (operation.type === 'surface.open') {
     surface = descriptorView({ surfaceId: frame.surfaceId, generation: frame.generation, threadId: operation.threadId, principalId: operation.principalId,
-      executionId: frame.executionId, pairId: operation.pairId, threadGeneration: frame.threadGeneration,
+      executionId: frame.executionId, pairId: operation.pairId, threadGeneration: frame.threadGeneration, processCollapsed: operation.processCollapsed === true,
       state: 'open', nodes: operation.nodes || [], sequence: frame.sequence, revision: frame.revision })
   } else if (operation.type === 'surface.commit') {
     surface = descriptorView(operation.surface)
@@ -164,6 +169,8 @@ export function applyRemoteFrame(state, frame) {
   } else {
     // 同一代次共用有界去重集合；帧完整应用后才登记身份。
     surface = { ...current, nodes: current.nodes.slice() }
+    // 准备阶段可先打开预览，后续帧才带上对应的执行标识。
+    if (!surface.executionId && frame.executionId) surface.executionId = frame.executionId
     const existing = surface.nodes.find(node => node.nodeId === operation.nodeId)
     if (operation.type === 'surface.append-text') {
       if (typeof operation.delta !== 'string') throw protocolError()

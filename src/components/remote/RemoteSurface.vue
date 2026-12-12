@@ -36,7 +36,8 @@
       <section v-else-if="node.kind === 'document'"><RemoteRichText v-if="node.props.format === 'markdown'" :source="node.props.content || ''" :node-id="node.nodeId" :streaming="isStreaming(node)" :context="context" @resource="$emit('resource', $event)" @resize="$emit('resize')" /><RemoteRichBlock v-else-if="['html', 'svg'].includes(node.props.format)" :block="{ kind: 'web', source: node.props.content || '', language: node.props.format }" :context="context" @resize="$emit('resize')" /><pre v-else>{{ typeof node.props.content === 'string' ? node.props.content : format(node.props.content) }}</pre></section>
       <p v-else class="remote-help">此内容适合在 infOS 桌面端查看。</p>
     </template>
-    <div v-if="minimalActivity" class="chat-minimal-activity" role="status"><span class="remote-status-dot" /><span>{{ minimalActivity }}</span></div>
+    <RemoteThinkingDots v-if="mainChat && waitingForReply" :expandable="processNodes.length > 0" @expand="$emit('detail')" />
+    <div v-else-if="minimalActivity" class="chat-minimal-activity" role="status"><span class="remote-status-dot" /><span>{{ minimalActivity }}</span></div>
     <p v-if="!processOnly && preview && surface.nodes.some(node => ['approval', 'input'].includes(node.kind))" class="remote-help">正在同步可操作的请求…</p>
     <RemoteFeedback :message="error" />
   </section>
@@ -53,6 +54,7 @@ import RemoteToolTrace from './RemoteToolTrace.vue'
 import SoftDisclosure from '../companion/SoftDisclosure.vue'
 import { t } from '../../i18n/remote'
 import RemoteReasoning from './RemoteReasoning.vue'
+import RemoteThinkingDots from './RemoteThinkingDots.vue'
 import RemoteRunStatus from './RemoteRunStatus.vue'
 import { traceRows, traceDuration } from '../../utils/remoteTrace'
 import { interimNarrationIds } from '../../services/remoteSurface'
@@ -63,8 +65,8 @@ import '../../styles/remote-rich.css'
 import { submitRemoteInput } from '../../stores/remote'
 import { currentToken, assertToken } from '../../stores/mode'
 function isTool(node) { return !!node && ['tool-call', 'tool-result'].includes(node.kind) }
-const props = defineProps({ surface: { type: Object, required: true }, label: String, disabled: Boolean, startedAt: [Number, String], minimal: Boolean, processOnly: Boolean, inlineTrace: Boolean })
-const emit = defineEmits(['resource', 'updated', 'resize'])
+const props = defineProps({ surface: { type: Object, required: true }, label: String, disabled: Boolean, startedAt: [Number, String], minimal: Boolean, mainChat: Boolean, processOnly: Boolean, inlineTrace: Boolean })
+const emit = defineEmits(['resource', 'updated', 'resize', 'detail'])
 const busy = ref(false), error = ref(''), messages = reactive({}), selections = reactive({}), taskMessage = ref('')
 const preview = computed(() => props.surface.surfaceId.startsWith('conversation:'))
 const nodes = computed(() => traceRows(props.surface.nodes))
@@ -81,9 +83,9 @@ const displayNodes = computed(() => {
   return rows
 })
 const processKinds = new Set(['native-reasoning', 'thinking', 'tool-group', 'model-retry'])
-const interim = computed(() => interimNarrationIds(props.surface.nodes))
+const interim = computed(() => interimNarrationIds(props.surface.nodes, props.surface.processCollapsed))
 const processNodes = computed(() => displayNodes.value.filter(node => processKinds.has(node.kind) || interim.value.has(node.nodeId)))
-// 正文只显示过程摘要，交付物保留在原位。详情视图独立渲染思考与工具节点。
+// 交付物和审批保留在原位，详情视图独立渲染思考与工具节点。
 const visibleNodes = computed(() => {
   if (props.processOnly) return processNodes.value
   if (!props.minimal) return displayNodes.value
@@ -93,14 +95,18 @@ const visibleNodes = computed(() => {
       for (const file of groupFiles(node)) out.push({ kind: 'tool-file', nodeId: `tool-file:${node.nodeId}:${file.id}`, file })
       continue
     }
-    if (processKinds.has(node.kind) || node.kind === 'status' || interim.value.has(node.nodeId)) continue
+    if (node.kind === 'status') {
+      if (props.mainChat && node.props.state === 'paused') out.push(node)
+      continue
+    }
+    if (processKinds.has(node.kind) || interim.value.has(node.nodeId)) continue
     if (node.kind === 'markdown' && !String(node.props.source || '').trim()) continue
     out.push(node)
   }
   return out
 })
-// 过程按需挂载。交付物和审批始终留在正文，展开轨迹时不重复生成文件卡片。
-const showProcess = computed(() => props.minimal && !props.processOnly && processNodes.value.length > 0)
+// 主对话只在详情里展示过程，侧对话和群聊保留行内折叠。
+const showProcess = computed(() => props.minimal && !props.mainChat && !props.processOnly && processNodes.value.length > 0)
 const toolCount = computed(() => processNodes.value.reduce((total, node) => total + (node.kind === 'tool-group' ? node.items.length : 0), 0))
 const processState = computed(() => {
   const groups = processNodes.value.filter(node => node.kind === 'tool-group')
@@ -114,9 +120,10 @@ const processLabel = computed(() => {
   const duration = elapsed > 0 ? traceDuration(elapsed) : ''
   return duration ? `${t('思考')} ${duration}` : t('思考')
 })
+const waitingForReply = computed(() => props.minimal && !props.processOnly && props.surface.state === 'open'
+  && !props.disabled && !props.surface.suspended && !visibleNodes.value.length)
 const minimalActivity = computed(() => {
-  if (showProcess.value || !props.minimal || props.processOnly || props.surface.state !== 'open' || props.disabled || props.surface.suspended) return ''
-  if (visibleNodes.value.length > 0) return ''
+  if (props.mainChat || showProcess.value || !waitingForReply.value) return ''
   const statusNode = displayNodes.value.find(node => node.kind === 'status')
   if (statusNode) return t(remoteStatus(statusNode.props.state) || statusNode.props.message || '正在回复…', [], 'execution')
   return ''

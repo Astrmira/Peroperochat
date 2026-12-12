@@ -4,7 +4,7 @@ import { interimNarrationIds } from '../services/remoteSurface'
 // 仅引用正式正文，保留在文本草稿中，恢复后可直接编辑。
 export function rowCopyText(row) {
   const nodes = row?.surface?.nodes || []
-  const interim = interimNarrationIds(nodes)
+  const interim = interimNarrationIds(nodes, row?.surface?.processCollapsed)
   if (!interim.size && row?.message?.content) return row.message.content
   return nodes.filter(node => node.kind === 'markdown' && node.props?.source && !interim.has(node.nodeId))
     .map(node => node.props.source).join('\n\n')

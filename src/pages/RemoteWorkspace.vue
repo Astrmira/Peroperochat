@@ -45,12 +45,15 @@
           <template v-for="(row, index) in rows" :key="row.key || row.surface.surfaceId">
             <div v-if="row.timestamp && (!index || dayKey(row.timestamp) !== dayKey(rows[index - 1].timestamp))" class="chat-date-divider"><span>{{ dayLabel(row.timestamp) }}</span></div>
             <article class="chat-turn" :class="{ 'is-user': row.role === 'user', 'is-outgoing': !!row.outgoing, 'is-panel': !row.surface.messageId && row.surface.state !== 'open', 'is-pressing': pressingSurfaceId === row.surface.surfaceId, 'is-menu-target': bubbleMenu.open && bubbleMenu.row?.surface?.surfaceId === row.surface.surfaceId }" :data-anchor="row.surface.surfaceId" :data-cursor="row.cursor || ''" v-bind="bubbleBindings(row)">
-              <RemoteSurface :surface="row.surface" :minimal="true" :started-at="waitingStart" :disabled="!online" @resource="openResource" @updated="refreshConversation" @resize="contentResized" />
+              <RemoteSurface :surface="row.surface" minimal :main-chat="!isSide" :started-at="waitingStart" :disabled="!online" @detail="openMessageDetail(row)" @resource="openResource" @updated="refreshConversation" @resize="contentResized" />
               <div v-if="row.role === 'user' && row.outgoing" class="chat-outgoing-state" role="status">{{ t(({ sending: '发送中…', accepted: '已送达', unknown: '发送状态同步中' })[row.outgoing.state] || '发送失败') }}</div>
             </article>
           </template>
 
-          <div v-if="busy && !rows.some(row => row.surface.state === 'open')" class="remote-execution-status" role="status"><span class="remote-status-dot" /><span>{{ t('正在等待回复…', [], 'execution') }}</span><ElapsedTime :started-at="waitingStart" :prefix="t('已等待', [], 'execution')" /></div>
+          <template v-if="busy && !rows.some(row => row.surface.state === 'open')">
+            <div v-if="isSide" class="remote-execution-status" role="status"><span class="remote-status-dot" /><span>{{ t('正在等待回复…', [], 'execution') }}</span><ElapsedTime :started-at="waitingStart" :prefix="t('已等待', [], 'execution')" /></div>
+            <RemoteThinkingDots v-else-if="online && !historyWindow && serverExecution?.state !== 'paused'" />
+          </template>
           <div v-if="pendingForThread.length" class="remote-pending-summary"><RoomIcon name="help" /><span>{{ t('有 {0} 条消息正在同步发送状态', [pendingForThread.length]) }}</span><button @click="pending = pendingForThread[0]; drawer = 'pending'">{{ t('查看') }}</button></div>
           <div v-for="item in visibleFailedDrafts" :key="item.requestId" class="remote-pending-summary">
             <RoomIcon name="edit" /><span>{{ t('未送达：{0}', [item.content.draft.slice(0, 48)]) }}</span>
@@ -136,9 +139,9 @@
         <RemoteSurface :surface="detailRow.surface" :process-only="true" :disabled="!online" @resource="openResource" @updated="refreshConversation" />
       </div>
       <p v-else class="remote-help">{{ t('这条消息没有额外的思考过程或工具调用记录。') }}</p>
-      <div v-if="rowCopyText(detailRow).trim()" class="chat-detail-selectable">{{ rowCopyText(detailRow) }}</div>
-      <div class="remote-purpose-actions">
-        <button type="button" class="room-secondary-button" @click="copyReply(detailRow)"><RoomIcon :name="copiedMessage === detailRow.surface.surfaceId ? 'check' : 'copy'" />{{ copiedMessage === detailRow.surface.surfaceId ? t('已复制') : t('复制正文') }}</button>
+      <div v-if="detailText.trim()" class="chat-detail-selectable">{{ detailText }}</div>
+      <div v-if="detailText.trim() || detailRow.message" class="remote-purpose-actions">
+        <button v-if="detailText.trim()" type="button" class="room-secondary-button" @click="copyReply(detailRow)"><RoomIcon :name="copiedMessage === detailRow.surface.surfaceId ? 'check' : 'copy'" />{{ copiedMessage === detailRow.surface.surfaceId ? t('已复制') : t('复制正文') }}</button>
         <button v-if="detailRow.message && !detailRow.outgoing && detailRow.surface.state !== 'open'" type="button" class="room-text-button" :disabled="!online" @click="const msg = detailRow.message; detailSurfaceId = null; openMessageAction(msg)"><RoomIcon name="more" />{{ t('更多操作') }}</button>
       </div>
     </RoomDrawer>
@@ -224,6 +227,7 @@ import RemoteCollection from '../components/remote/RemoteCollection.vue'
 import RemoteDetail from '../components/remote/RemoteDetail.vue'
 import RemoteResource from '../components/remote/RemoteResource.vue'
 import RemoteSurface from '../components/remote/RemoteSurface.vue'
+import RemoteThinkingDots from '../components/remote/RemoteThinkingDots.vue'
 import RemoteHome from '../components/remote/RemoteHome.vue'
 import RemoteQueue from '../components/remote/RemoteQueue.vue'
 import RemoteAppearance from '../components/remote/RemoteAppearance.vue'
@@ -269,6 +273,7 @@ const managementSection = ref(null), messageAction = ref(null), manager = ref(nu
 const messageActionView = ref('menu'), messageActionPreview = ref(null), messageActionPlanId = ref(null), quickActionBusy = ref(false)
 const detailSurfaceId = ref(null)
 const detailRow = computed(() => detailSurfaceId.value ? rows.value.find(item => item.surface.surfaceId === detailSurfaceId.value) || null : null)
+const detailText = computed(() => rowCopyText(detailRow.value))
 const { bubbleMenu, bubbleBindings, pressingSurfaceId, closeBubbleMenu } = useMessageBubble()
 let autoEnterTried = false
 const imageMode = ref('auto')
@@ -526,7 +531,7 @@ async function copyReply(row) {
 const processNodeKinds = new Set(['native-reasoning', 'thinking', 'tool-call', 'tool-result', 'model-retry'])
 function hasProcessTrace(row) {
   const nodes = row?.surface?.nodes || []
-  return nodes.some(node => processNodeKinds.has(node.kind)) || interimNarrationIds(nodes).size > 0
+  return nodes.some(node => processNodeKinds.has(node.kind)) || interimNarrationIds(nodes, row?.surface?.processCollapsed).size > 0
 }
 function speechIdFor(row) { return `reply:${row?.surface?.surfaceId || ''}` }
 function isSpeakingRow(row) { return !!row && remoteSpeech.id === speechIdFor(row) && ['loading', 'playing'].includes(remoteSpeech.status) }
@@ -570,13 +575,17 @@ async function toggleBubbleSpeech(row) {
     if (failure.outcome === 'unknown') { await refreshRemotePendingRequests().catch(() => {}); showManagementPending() }
   }
 }
+function openMessageDetail(row) {
+  detailSurfaceId.value = row.surface.surfaceId
+  drawer.value = 'message-detail'
+}
 function handleBubbleMenuSelect(actionId) {
   const row = bubbleMenu.row
   closeBubbleMenu()
   if (!row) return
   if (actionId === 'copy') copyReply(row)
   else if (actionId === 'quote') quoteMessage(row)
-  else if (actionId === 'detail') { detailSurfaceId.value = row.surface.surfaceId; drawer.value = 'message-detail' }
+  else if (actionId === 'detail') openMessageDetail(row)
   else if (actionId === 'speech') toggleBubbleSpeech(row)
   else if (actionId === 'regenerate' && row.message) quickRegenerate(row.message)
   else if (actionId === 'edit' && row.message) openMessageAction(row.message, 'edit')
@@ -1321,6 +1330,19 @@ watch(() => [selection.value?.threadId, remoteThreadGenerations.get(selection.va
   latest({ clear: true })
 })
 watch(drawer, value => { if (value === 'dispatch' && !taskAgentId.value) taskAgentId.value = agent.value?.id || remoteState.activeAgentId || '' })
+// 预览结束时，只接续同一轮执行的正式记录。找不到对应消息就释放抽屉，避免锁住会话。
+watch([drawer, detailRow], ([panel, row], [, previous]) => {
+  if (panel !== 'message-detail') { detailSurfaceId.value = null; return }
+  if (row) return
+  const preview = previous?.surface
+  if (preview?.state === 'open' && preview.executionId && !isSide.value) {
+    const reply = rows.value.find(item => item.role === 'assistant' && item.surface.messageId &&
+      item.surface.executionId === preview.executionId && item.surface.threadId === preview.threadId &&
+      item.surface.principalId === preview.principalId && item.surface.threadGeneration === preview.threadGeneration && hasProcessTrace(item))
+    if (reply) { detailSurfaceId.value = reply.surface.surfaceId; return }
+  }
+  drawer.value = null
+})
 // 从操作列表进入的确认页，取消或关闭时回到原列表；完成操作后由各流程直接关闭。
 const childDrawers = ['rename', 'delete', 'reset-main'], drawerParent = ref(null)
 watch(drawer, (value, previous) => { if (childDrawers.includes(value)) { if (['actions', 'thread-manage'].includes(previous)) drawerParent.value = previous } else drawerParent.value = null })
