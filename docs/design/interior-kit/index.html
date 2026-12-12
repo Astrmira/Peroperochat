@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-icons="keyline">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>PeroperoChat · 二级页面与组件设计稿</title>
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="interior.css">
+  <link rel="stylesheet" href="../keyline/compare.css">
+  <script defer src="../standard-themes/icons.js"></script>
+  <script defer src="../keyline/icons.js"></script>
+  <script defer src="prototype.js"></script>
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="wordmark">
+      <span data-icon="bow"></span>
+      <strong>PeroperoChat</strong><span class="edition">交互设计稿</span>
+    </div>
+    <nav class="board-nav" aria-label="切换设计稿">
+      <button data-board="pages" aria-pressed="true">页面设计</button>
+      <button data-board="sheets" aria-pressed="false">抽屉交互</button>
+      <button data-board="kit" aria-pressed="false">组件库</button>
+    </nav>
+    <div class="studio-tools">
+      <div class="lights icon-choice" role="group" aria-label="图标方案">
+        <button data-icons-choice="original" aria-pressed="false">原版</button>
+        <button data-icons-choice="keyline" aria-pressed="true">Keyline</button>
+      </div>
+      <div class="lights">
+        <button data-theme-choice="light" aria-label="浅色" aria-pressed="true"><span data-icon="sun"></span><span>浅色</span></button>
+        <button data-theme-choice="dark" aria-label="暗色" aria-pressed="false"><span data-icon="moon"></span><span>暗色</span></button>
+      </div>
+      <button id="reset" aria-label="重置本组示例" title="重置本组示例" data-icon="refresh"></button>
+    </div>
+  </header>
+  <main id="stage" aria-label="可交互页面"></main>
+  <footer class="studio-note">点击设备上方的名称切换页面<span>·</span>示例数据仅在本页内生效<span>·</span><a href="../conversation-kit/index.html">对话与据点</a></footer>
+</body>
+</html>

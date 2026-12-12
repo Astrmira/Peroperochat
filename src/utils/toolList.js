@@ -26,7 +26,7 @@ function toolFamily(tool) {
   return family ? { key: `namespace:${family}`, label: family } : { key: `tool:${tool.name}`, label: '' }
 }
 
-export function groupToolList(tools = [], disabledNames = null, search = '') {
+export function groupToolList(tools = [], disabledNames = null, search = '', { groupByAvailability = false } = {}) {
   const disabled = disabledNames == null ? null : new Set(disabledNames), query = search.trim().toLowerCase()
   const sections = [
     { id: 'system', label: '系统工具', icon: 'shield', groups: [], count: 0 },
@@ -37,7 +37,10 @@ export function groupToolList(tools = [], disabledNames = null, search = '') {
   for (const tool of tools) {
     if (!tool || typeof tool.name !== 'string' || !tool.name) continue
     if (query && !`${tool.label || tool.display?.label || ''} ${tool.name} ${tool.description || ''} ${tool.packageId || ''}`.toLowerCase().includes(query)) continue
-    const state = toolListState(tool, disabled), family = toolFamily(tool), groups = buckets.get(state.section)
+    const state = toolListState(tool, disabled), family = toolFamily(tool)
+    // 编辑时仅按可用性分组，切换开关不会把整行挪到另一段列表。
+    const bucket = groupByAvailability && state.toggleable ? 'enabled' : state.section
+    const groups = buckets.get(bucket)
     if (!groups.has(family.key)) groups.set(family.key, { ...family, tools: [] })
     groups.get(family.key).tools.push({ ...tool, listState: state })
   }
@@ -47,6 +50,10 @@ export function groupToolList(tools = [], disabledNames = null, search = '') {
     // 一组的位置由首个函数名决定，中文显示名称和工具包名称不影响字母顺序。
     section.groups.sort((a, b) => compareNames(a.tools[0].name, b.tools[0].name))
     section.count = section.groups.reduce((total, group) => total + group.tools.length, 0)
+  }
+  if (groupByAvailability) {
+    const [system, optional, blocked] = sections
+    return [{ ...optional, label: '可选工具', icon: 'tool' }, { ...blocked, label: '当前模式不可用' }, system].filter(section => section.count)
   }
   return sections.filter(section => section.count)
 }

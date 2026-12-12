@@ -12,7 +12,7 @@
   --ui-floating-shadow: 0 8px 28px rgb(0 0 0 / 28%);
 }
 :is(.companion-surface.companion-surface, .remote-themed.remote-themed)[data-ui='soft'] :is(.room-primary-button, .room-secondary-button, .remote-action, .chromatic-action) { border-radius: 12px; }
-.remote-themed.remote-themed[data-ui='soft'] :is(.phase-card, .remote-manager-record, .remote-record, .remote-resume-card, .remote-home-task, .remote-home-file, .phase-room-tile, .task-center-card, .phase-destinations, .phase-profile-hero, .phase-metric-grid > div, .phase-destination-button, .model-editor-section) { border-radius: 18px; }
+.remote-themed.remote-themed[data-ui='soft'] :is(.phase-card, .remote-manager-record, .remote-record, .remote-resume-card, .remote-home-task, .remote-home-file, .phase-room-tile, .task-center-card, .phase-destinations, .phase-profile-hero, .phase-metric-grid > div, .phase-destination-button) { border-radius: 18px; }
 .remote-themed.remote-themed[data-ui='soft'] :is(.phase-tile-icon, .phase-destinations > button > .phase-tile-icon, .phase-card > h3 > svg, .remote-task-icon) { border-radius: 11px; transform: none; box-shadow: none; }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-section-heading, .remote-manager-heading, .phase-hub-heading) { margin-bottom: 18px; gap: 10px; }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-section-heading, .remote-manager-heading, .phase-hub-heading) h1 { font-size: calc(var(--ui-text) + 8px); letter-spacing: -.035em; line-height: 1.4; }

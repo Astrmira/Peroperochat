@@ -17,7 +17,7 @@
   border-color: var(--ui-line);
 }
 .remote-themed[data-ui='soft'][data-background='active'] .chat-room-header.is-floating { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-float-circle, .chat-float-capsule, .chat-float-name, .phase-room-float-pill) { background: var(--bg-shell-fill); backdrop-filter: blur(var(--bg-material-blur)); -webkit-backdrop-filter: blur(var(--bg-material-blur)); }
+.remote-themed[data-ui='soft'][data-background='active'] :is(.chat-room-header.is-floating > .chat-float-circle, .chat-room-header.is-floating > .chat-float-action, .chat-float-name) { background: var(--bg-shell-fill); backdrop-filter: blur(var(--bg-material-blur)); -webkit-backdrop-filter: blur(var(--bg-material-blur)); }
 :is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.chat-composer-dock, .room-chat-dock) { background: transparent; }
 .app.standalone-design[data-ui='soft'][data-background='active'] :is(.group-space, .group-timeline, .group-messages, .group-dock, .blackjack-container) { background: transparent; }
 .app.standalone-design[data-ui='soft'][data-background='active'] .group-scenery { display: none; }
@@ -27,18 +27,18 @@
   -webkit-backdrop-filter: blur(var(--bg-material-blur));
   border-color: var(--ui-contour);
 }
-:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.phase-card, .remote-record, .remote-manager-card, .remote-manager-record, .conversation-thread-row, .conversation-thread-row.is-current, .file-browser-row, .phase-room-tile, .phase-destinations, .model-number, .model-number:nth-child(even), .model-editor-section, .settings-card, .settings-overview-group, .role-card, .role-card.is-active, .role-list .create-card, .remote-greeting, .remote-resume-card, .remote-home-task, .remote-home-file, .remote-file-card) {
+:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.phase-card, .remote-record, .remote-manager-card, .remote-manager-record, .conversation-thread-row, .conversation-thread-row.is-current, .file-browser-row, .phase-room-tile, .phase-destinations, .settings-card, .settings-overview-group, .role-card, .role-card.is-active, .role-list .create-card, .remote-greeting, .remote-resume-card, .remote-home-task, .remote-home-file, .remote-file-card) {
   background: var(--bg-panel-fill);
   border-color: var(--ui-line);
 }
-:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.phase-quick-grid > button, .phase-quick-grid > button:nth-child(even), .chromatic-library-categories > button, .model-capability.enabled) {
+:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.phase-quick-grid > button, .phase-quick-grid > button:nth-child(even), .chromatic-library-categories > button) {
   background: linear-gradient(130deg, color-mix(in srgb, var(--ui-tone) 10%, transparent), var(--bg-panel-fill));
 }
-:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.chromatic-management-hero, .phase-room-overview, .phase-profile-hero, .model-editor-hero, .settings-overview-profile, .game-area) {
+:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.chromatic-management-hero, .phase-room-overview, .phase-profile-hero, .settings-overview-profile, .game-area) {
   background: linear-gradient(120deg, color-mix(in srgb, var(--ui-tone, var(--ui-accent)) 14%, transparent), var(--bg-panel-fill));
 }
 :is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] .phase-card :is(.remote-form-section, .remote-field-group),
-:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] .remote-manager-card :is(.remote-form-section, .remote-field-group, .model-editor-section) { background: transparent; }
+:is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] .remote-manager-card :is(.remote-form-section, .remote-field-group) { background: transparent; }
 :is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] .phase-group-composer .phase-compose-line { background: var(--bg-inset-reading-fill); backdrop-filter: none; -webkit-backdrop-filter: none; }
 :is(.standalone-design.companion-surface, .remote-themed)[data-ui='soft'][data-background='active'] :is(.remote-search, .phase-search, .control-input, .remote-field > input, .remote-field > textarea, .remote-field > select, .settings-field > input, .settings-field > textarea, .settings-field > select, .remote-select:not(.remote-select-chip):not(.is-compact)) { background: var(--bg-field-fill); }
 .app.standalone-design[data-ui='soft'][data-background='active'] :is(.last-reply, .reminder-strip, .group-roster) { background: var(--bg-reading-fill); backdrop-filter: none; }

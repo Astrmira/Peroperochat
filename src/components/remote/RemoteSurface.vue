@@ -1,11 +1,21 @@
 <template>
   <section class="remote-surface" :aria-label="label">
+    <SoftDisclosure v-if="showProcess" class="chat-process" :data-state="processState" @resize="$emit('resize')">
+      <template #summary>
+        <RoomIcon name="thought" /><span>{{ processLabel }}</span>
+        <span v-if="toolCount">{{ t('{0} 次工具调用', [toolCount]) }}</span>
+        <RoomIcon v-if="processState === 'failed'" class="process-warning" name="alert" />
+        <i v-else-if="processState === 'running'" class="chat-trace-pulse" />
+        <RoomIcon class="remote-trace-chevron" name="down" />
+      </template>
+      <RemoteSurface :surface="surface" process-only inline-trace :disabled="disabled" @resource="$emit('resource', $event)" @resize="$emit('resize')" />
+    </SoftDisclosure>
     <template v-for="node in visibleNodes" :key="`${surface.generation}:${node.nodeId}`">
       <RemoteRichText v-if="node.kind === 'markdown'" :source="node.props.source || ''" :node-id="node.nodeId" :streaming="isStreaming(node)" :suspended="disabled || !!surface.suspended" :interrupted="surface.state === 'failed'" :context="context" @resource="$emit('resource', $event)" @resize="$emit('resize')" />
-      <div v-else-if="node.kind === 'tool-group'" class="chat-tool-group"><SoftDisclosure class="chat-tool-disclosure" :default-open="processOnly" :data-state="groupState(node)" @resize="$emit('resize')"><template #summary><RoomIcon name="route" /><strong>{{ tr('工具记录') }}</strong><span>{{ tr(groupLabel(node)) }}</span><small>{{ tr('{0} 项', [node.items.length]) }}</small><RoomIcon class="remote-trace-chevron" name="down" /></template><div class="chat-tool-steps"><RemoteToolTrace v-for="item in node.items" :key="item.nodeId" :node="item" :thread-id="surface.threadId" @resize="$emit('resize')" /></div></SoftDisclosure><RemoteResourceCard v-for="file in groupFiles(node)" :key="file.id" :value="file" :context="context" @open="$emit('resource', $event)" @resize="$emit('resize')" /></div>
+      <div v-else-if="node.kind === 'tool-group'" class="chat-tool-group"><SoftDisclosure class="chat-tool-disclosure" :default-open="processOnly" :data-state="groupState(node)" @resize="$emit('resize')"><template #summary><RoomIcon name="route" /><strong>{{ tr('工具记录') }}</strong><span>{{ tr(groupLabel(node)) }}</span><small>{{ tr('{0} 项', [node.items.length]) }}</small><RoomIcon class="remote-trace-chevron" name="down" /></template><div class="chat-tool-steps"><RemoteToolTrace v-for="item in node.items" :key="item.nodeId" :node="item" :thread-id="surface.threadId" @resize="$emit('resize')" /></div></SoftDisclosure><RemoteResourceCard v-for="file in (inlineTrace ? [] : groupFiles(node))" :key="file.id" :value="file" :context="context" @open="$emit('resource', $event)" @resize="$emit('resize')" /></div>
       <RemoteResourceCard v-else-if="node.kind === 'tool-file'" :value="node.file" :context="context" @open="$emit('resource', $event)" @resize="$emit('resize')" />
-      <RemoteReasoning v-else-if="['native-reasoning', 'thinking'].includes(node.kind)" :node="node" :default-open="processOnly" :active="surface.state === 'open' && !disabled && !surface.suspended" :context="context" @resource="$emit('resource', $event)" @resize="$emit('resize')" />
-      <details v-else-if="node.kind === 'model-retry'" class="remote-model-retry" :open="processOnly || undefined" :data-state="node.props.state"><summary><RoomIcon name="refresh" /><strong>{{ retryStatus(node.props.state) }}</strong><span v-if="Number.isSafeInteger(node.props.attempt)">已重试 {{ node.props.attempt }} 次<span v-if="Number.isSafeInteger(node.props.maxRetries)"> / 最多 {{ node.props.maxRetries }} 次</span></span></summary><p>{{ node.props.reason || '上游模型请求发生重试。' }}</p><p v-if="node.props.partialResponse" class="remote-help">上次请求已返回部分内容，请结合后续记录查看。</p></details>
+      <RemoteReasoning v-else-if="['native-reasoning', 'thinking'].includes(node.kind)" :node="node" :default-open="processOnly && !inlineTrace" :active="surface.state === 'open' && !disabled && !surface.suspended" :context="context" @resource="$emit('resource', $event)" @resize="$emit('resize')" />
+      <details v-else-if="node.kind === 'model-retry'" class="remote-model-retry" :open="(processOnly && !inlineTrace) || undefined" :data-state="node.props.state"><summary><RoomIcon name="refresh" /><strong>{{ retryStatus(node.props.state) }}</strong><span v-if="Number.isSafeInteger(node.props.attempt)">已重试 {{ node.props.attempt }} 次<span v-if="Number.isSafeInteger(node.props.maxRetries)"> / 最多 {{ node.props.maxRetries }} 次</span></span></summary><p>{{ node.props.reason || '上游模型请求发生重试。' }}</p><p v-if="node.props.partialResponse" class="remote-help">上次请求已返回部分内容，请结合后续记录查看。</p></details>
       <RemoteRichBlock v-else-if="['code', 'math', 'mermaid'].includes(node.kind)" :block="{ kind: node.kind === 'math' ? 'formula' : node.kind === 'mermaid' ? 'diagram' : 'code', source: node.props.source || node.props.code || '', language: node.props.language || 'text' }" :context="context" @resource="$emit('resource', $event)" @resize="$emit('resize')" />
       <RemoteRunStatus v-else-if="node.kind === 'status'" :node="node" :surface="surface" :started-at="startedAt" />
       <p v-else-if="node.kind === 'error'" class="room-error">{{ node.props.message || '执行暂时未完成，请刷新核对' }}</p>
@@ -27,8 +37,7 @@
       <p v-else class="remote-help">此内容适合在 infOS 桌面端查看。</p>
     </template>
     <div v-if="minimalActivity" class="chat-minimal-activity" role="status"><span class="remote-status-dot" /><span>{{ minimalActivity }}</span></div>
-    <div v-else-if="minimalProcessFallback" class="chat-minimal-activity is-settled"><span>{{ minimalProcessFallback }}</span></div>
-    <p v-if="preview && surface.nodes.some(node => ['approval', 'input'].includes(node.kind))" class="remote-help">正在同步可操作的请求…</p>
+    <p v-if="!processOnly && preview && surface.nodes.some(node => ['approval', 'input'].includes(node.kind))" class="remote-help">正在同步可操作的请求…</p>
     <RemoteFeedback :message="error" />
   </section>
 </template>
@@ -45,7 +54,7 @@ import SoftDisclosure from '../companion/SoftDisclosure.vue'
 import { t } from '../../i18n/remote'
 import RemoteReasoning from './RemoteReasoning.vue'
 import RemoteRunStatus from './RemoteRunStatus.vue'
-import { traceRows } from '../../utils/remoteTrace'
+import { traceRows, traceDuration } from '../../utils/remoteTrace'
 import { interimNarrationIds } from '../../services/remoteSurface'
 import { remoteStatus } from '../../utils/remoteMarkdown'
 import { filesFromTool } from '../../services/remoteResources'
@@ -54,7 +63,7 @@ import '../../styles/remote-rich.css'
 import { submitRemoteInput } from '../../stores/remote'
 import { currentToken, assertToken } from '../../stores/mode'
 function isTool(node) { return !!node && ['tool-call', 'tool-result'].includes(node.kind) }
-const props = defineProps({ surface: { type: Object, required: true }, label: String, disabled: Boolean, startedAt: [Number, String], minimal: Boolean, processOnly: Boolean })
+const props = defineProps({ surface: { type: Object, required: true }, label: String, disabled: Boolean, startedAt: [Number, String], minimal: Boolean, processOnly: Boolean, inlineTrace: Boolean })
 const emit = defineEmits(['resource', 'updated', 'resize'])
 const busy = ref(false), error = ref(''), messages = reactive({}), selections = reactive({}), taskMessage = ref('')
 const preview = computed(() => props.surface.surfaceId.startsWith('conversation:'))
@@ -73,9 +82,10 @@ const displayNodes = computed(() => {
 })
 const processKinds = new Set(['native-reasoning', 'thinking', 'tool-group', 'model-retry'])
 const interim = computed(() => interimNarrationIds(props.surface.nodes))
-// 极简对话视图默认隐藏思考和工具调用，保留工具交付的文件与需要用户交互的卡片；详情抽屉则专门展示过程节点。
+const processNodes = computed(() => displayNodes.value.filter(node => processKinds.has(node.kind) || interim.value.has(node.nodeId)))
+// 正文只显示过程摘要，交付物保留在原位。详情视图独立渲染思考与工具节点。
 const visibleNodes = computed(() => {
-  if (props.processOnly) return displayNodes.value.filter(node => processKinds.has(node.kind) || interim.value.has(node.nodeId))
+  if (props.processOnly) return processNodes.value
   if (!props.minimal) return displayNodes.value
   const out = []
   for (const node of displayNodes.value) {
@@ -89,18 +99,24 @@ const visibleNodes = computed(() => {
   }
   return out
 })
-const minimalProcessFallback = computed(() => {
-  if (!props.minimal || props.processOnly || props.surface.state === 'open') return ''
-  if (visibleNodes.value.length > 0) return ''
-  if (displayNodes.value.some(node => node.kind === 'tool-group')) return t('已完成工具调用 · 长按查看详情')
-  if (displayNodes.value.some(node => processKinds.has(node.kind))) return t('已完成思考 · 长按查看详情')
-  return ''
+// 过程按需挂载。交付物和审批始终留在正文，展开轨迹时不重复生成文件卡片。
+const showProcess = computed(() => props.minimal && !props.processOnly && processNodes.value.length > 0)
+const toolCount = computed(() => processNodes.value.reduce((total, node) => total + (node.kind === 'tool-group' ? node.items.length : 0), 0))
+const processState = computed(() => {
+  const groups = processNodes.value.filter(node => node.kind === 'tool-group')
+  if (groups.some(group => groupState(group) === 'failed') || props.surface.state === 'failed') return 'failed'
+  return props.surface.state === 'open' && !props.disabled && !props.surface.suspended ? 'running' : 'recorded'
+})
+const processLabel = computed(() => {
+  const thoughts = processNodes.value.filter(node => ['native-reasoning', 'thinking'].includes(node.kind))
+  if (!thoughts.length) return tr('查看过程')
+  const elapsed = thoughts.reduce((total, node) => total + (Number(node.props.durationMs) || 0), 0)
+  const duration = elapsed > 0 ? traceDuration(elapsed) : ''
+  return duration ? `${t('思考')} ${duration}` : t('思考')
 })
 const minimalActivity = computed(() => {
-  if (!props.minimal || props.processOnly || props.surface.state !== 'open' || props.disabled || props.surface.suspended) return ''
+  if (showProcess.value || !props.minimal || props.processOnly || props.surface.state !== 'open' || props.disabled || props.surface.suspended) return ''
   if (visibleNodes.value.length > 0) return ''
-  if (displayNodes.value.some(node => node.kind === 'tool-group' && groupState(node) === 'running')) return t('正在使用工具…', [], 'execution')
-  if (displayNodes.value.some(node => ['native-reasoning', 'thinking'].includes(node.kind))) return t('思考中…', [], 'execution')
   const statusNode = displayNodes.value.find(node => node.kind === 'status')
   if (statusNode) return t(remoteStatus(statusNode.props.state) || statusNode.props.message || '正在回复…', [], 'execution')
   return ''

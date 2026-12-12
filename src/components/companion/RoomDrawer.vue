@@ -10,6 +10,7 @@
             <CompanionEmblem v-else-if="!remoteTheme" class="drawer-emblem" />
             <div><span v-if="subtitle" class="room-drawer-eyebrow">{{ subtitle }}</span><h2>{{ title }}</h2></div>
             <button v-if="!fullPage" class="room-icon-button" :aria-label="t('关闭')" :disabled="busy" @click="requestClose"><component :is="remoteTheme ? RemoteIcon : RoomIcon" name="close" /></button>
+            <slot v-else name="action" />
           </header>
           <div class="room-drawer-content"><slot /></div>
           <footer v-if="$slots.footer" class="room-drawer-footer"><slot name="footer" :close="requestClose" /></footer>

@@ -40,27 +40,29 @@
 .remote-themed[data-ui='soft'] .phase-agent-picker > button.selected { background: transparent; font-weight: 650; }
 .remote-themed[data-ui='soft'] .phase-agent-picker .phase-agent-name { display: block; width: 100%; max-width: 74px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ui-label); }
 .remote-themed[data-ui='soft'] .phase-agent-picker .character-avatar img { width: 100%; height: 100%; object-fit: contain; object-position: center; }
-.remote-themed[data-ui='soft'] .conversation-thread-row { border-color: var(--ui-line); background: var(--ui-paper); border-radius: 20px 20px 20px 8px; box-shadow: 0 var(--ui-depth) 0 var(--ui-shelf); margin-bottom: 14px; }
-.remote-themed[data-ui='soft'] .conversation-thread-row.is-current { border-color: var(--ui-contour); background: var(--ui-paper); box-shadow: 0 var(--ui-depth) 0 var(--ui-shelf); }
-.remote-themed[data-ui='soft'] .conversation-thread-row.is-featured { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 40px; padding: 7px 8px 14px; }
-.remote-themed[data-ui='soft'] .conversation-thread-row.is-featured::before { content: ''; position: absolute; top: 24px; left: 0; width: 5px; height: 32px; border-radius: 0 4px 4px 0; background: var(--ui-rose); }
-.remote-themed[data-ui='soft'] .conversation-thread-open { padding: 13px 10px; }
-.remote-themed[data-ui='soft'] .conversation-thread-more { width: 34px; height: 34px; border: 0; box-shadow: none; background: transparent; color: var(--ui-muted); }
-.remote-themed[data-ui='soft'] .conversation-thread-footer { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 2px 7px 0; }
-.remote-themed[data-ui='soft'] .conversation-thread-open > .character-avatar { border-radius: 15px; border: 2px solid var(--ui-paper); box-shadow: 0 0 0 1px var(--ui-line); }
-.remote-themed[data-ui='soft'] .conversation-thread-open small { line-height: 1.6; }
+.remote-themed[data-ui='soft'] .conversation-thread-row { border-color: var(--ui-line); background: var(--ui-paper); border-radius: 15px; box-shadow: none; margin-bottom: 8px; }
+.remote-themed[data-ui='soft'] .conversation-thread-row.is-current { border-color: var(--ui-contour); background: var(--ui-soft); }
+.remote-themed[data-ui='soft'] .conversation-thread-open { padding: 11px 6px 11px 12px; }
+.remote-themed[data-ui='soft'] .conversation-thread-more { width: 42px; height: 42px; border: 0; box-shadow: none; background: transparent; color: var(--ui-muted); }
+.remote-themed[data-ui='soft'] .conversation-thread-open > .character-avatar { width: 40px; min-width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ui-line); }
+.remote-themed[data-ui='soft'] .conversation-thread-open small { line-height: 1.5; }
 
 /* 群聊以房间与成员为主，不把它画成另一页设置表单。 */
-.remote-themed[data-ui='soft'] .phase-room-overview { padding: 18px; border-color: var(--ui-rose-edge); background: var(--ui-rose-soft); box-shadow: var(--ui-shadow); }
-.remote-themed[data-ui='soft'] .phase-room-overview > small { color: var(--ui-rose); }
-.remote-themed[data-ui='soft'] .phase-room-overview > p { max-width: 78%; color: var(--ui-rose); }
-.remote-themed[data-ui='soft'] .phase-room-overview > svg { color: var(--ui-rose); opacity: .18; }
-.remote-themed[data-ui='soft'] .chromatic-room-presence { display: flex; margin-top: 14px; padding-left: 3px; }
-.remote-themed[data-ui='soft'] .chromatic-room-presence .character-avatar { width: 29px; height: 29px; border: 2px solid var(--ui-paper); border-radius: 50%; margin-left: -3px; }
-.remote-themed[data-ui='soft'] .phase-room-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.remote-themed[data-ui='soft'] .phase-room-tile { display: grid; grid-template-columns: 48px minmax(0, 1fr) 14px; align-items: center; gap: 12px; min-height: 102px; padding: 14px; text-align: left; border-color: var(--ui-line); border-radius: 20px 20px 20px 8px; background: var(--ui-paper); }
-.remote-themed[data-ui='soft'] .chromatic-room-thumbnail { display: grid; place-items: center; width: 48px; height: 53px; overflow: hidden; border: 1px solid var(--ui-tone-edge); border-radius: 15px 15px 15px 6px; color: var(--ui-tone); background: var(--ui-tone-soft); box-shadow: 0 var(--ui-depth-control) 0 var(--ui-tone-edge); transform: rotate(-4deg); }
-.remote-themed[data-ui='soft'] .chromatic-room-thumbnail > svg { position: static; width: 43px; height: 43px; opacity: 1; transform: rotate(4deg); }
+.remote-themed[data-ui='soft'] .phase-room-overview {
+  margin-bottom: 12px;
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 11px;
+  min-height: 78px; padding: 13px; border: 1px solid var(--ui-mint-edge); border-radius: 16px; background: var(--ui-mint-soft); box-shadow: none;
+}
+.remote-themed[data-ui='soft'] .phase-room-overview h2 { margin: 0; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.remote-themed[data-ui='soft'] .phase-room-overview p { max-width: none; margin: 3px 0 0; font-size: 12px; color: var(--ui-muted); overflow-wrap: anywhere; }
+.remote-themed[data-ui='soft'] .phase-room-overview > svg { position: static; width: 32px; height: 32px; opacity: 1; color: var(--ui-mint); }
+.remote-themed[data-ui='soft'] .chromatic-room-presence { display: flex; padding-left: 8px; }
+.remote-themed[data-ui='soft'] .chromatic-room-presence .character-avatar { width: 29px; min-width: 29px; height: 29px; border: 2px solid var(--ui-paper); border-radius: 50%; margin-left: -8px; }
+.remote-themed[data-ui='soft'] .phase-room-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.remote-themed[data-ui='soft'] .phase-room-tile { display: grid; grid-template-columns: 48px minmax(0, 1fr) 14px; align-items: center; gap: 12px; min-height: 86px; padding: 11px 13px; text-align: left; border-color: var(--ui-line); border-radius: 16px; background: var(--ui-paper); }
+.remote-themed[data-ui='soft'] .chromatic-room-thumbnail { display: grid; place-items: center; width: 48px; height: 53px; overflow: hidden; border: 1px solid var(--ui-tone-edge); border-radius: 14px; color: var(--ui-tone); background: var(--ui-tone-soft); box-shadow: 0 var(--ui-depth-control) 0 var(--ui-tone-edge); }
+.remote-themed[data-ui='soft'] .chromatic-room-thumbnail > svg { position: static; width: 27px; height: 27px; opacity: 1; }
+.remote-themed[data-ui='soft'] .chromatic-room-thumbnail > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .remote-themed[data-ui='soft'] .chromatic-room-thumbnail .scene-glass { fill: var(--ui-tone-soft); }
 .remote-themed[data-ui='soft'] .chromatic-room-thumbnail .scene-soft { fill: var(--ui-tone); }
 .remote-themed[data-ui='soft'] .chromatic-room-thumbnail :is(.scene-sun, .scene-star) { fill: var(--ui-amber); }
@@ -73,7 +75,6 @@
 .remote-themed[data-ui='soft'] .phase-room-avatars small { color: var(--ui-tone); font-size: var(--ui-caption); }
 .remote-themed[data-ui='soft'] .phase-room-heading { border-color: var(--ui-rose-edge); background: linear-gradient(110deg, var(--ui-rose-soft), var(--ui-paper)); }
 .remote-themed[data-ui='soft'] .phase-room-environment { border-radius: 12px; color: var(--ui-amber); background: var(--ui-amber-soft); }
-.remote-themed[data-ui='soft'] .phase-group-round { border-color: var(--ui-violet-edge); background: var(--ui-violet-soft); border-radius: 16px; }
 .remote-themed[data-ui='soft'] .phase-mention-row button.selected { background: var(--ui-rose-soft); color: var(--ui-rose); border-color: var(--ui-rose-edge); }
 
 /* 任务只统计当前列表的真实状态，不从示例文案构造进度。 */
@@ -118,26 +119,6 @@
 .remote-themed[data-ui='soft'] .phase-destinations > button > .phase-tile-icon { background: var(--ui-tone-soft); color: var(--ui-tone); border-color: var(--ui-tone-edge); box-shadow: 0 var(--ui-depth-small) 0 var(--ui-tone-edge); }
 .remote-themed[data-ui='soft'] .phase-management-shell .remote-manager-record { box-shadow: var(--ui-shadow); }
 
-/* 调参保留双列数值、轻标签与彩色能力开关，不扩大输入托盘。 */
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-hero { background: linear-gradient(110deg, var(--ui-blue-soft), var(--ui-paper)); border-color: var(--ui-blue-edge); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-hero::before { opacity: .18; border-color: var(--ui-blue); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-hero::after { opacity: .3; border-color: var(--ui-blue); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-brand { border-color: var(--ui-blue-edge); box-shadow: 0 var(--ui-depth-control) 0 var(--ui-blue-edge); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-tabs { border-style: solid; background: var(--ui-paper); box-shadow: 0 var(--ui-depth-small) 0 var(--ui-shelf); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-editor-tabs > button.selected { background: var(--ui-soft); color: var(--ui-accent); border-color: transparent; box-shadow: none; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-reasoning-section { background: var(--ui-violet-soft); border-color: var(--ui-violet-edge); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-reasoning-section .model-section-icon { color: var(--ui-violet); background: var(--ui-paper); border-color: var(--ui-violet-edge); box-shadow: 0 var(--ui-depth-small) 0 var(--ui-violet-edge); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number, :is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number:nth-child(even) { background: var(--ui-paper); border-color: var(--ui-line); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number.is-custom { border-color: var(--ui-line); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number-heading { background: transparent; border-bottom: 0; padding: 0; margin: 0 0 6px; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number-heading > label { color: var(--ui-muted); font-weight: 500; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number-heading > svg { color: var(--ui-tone); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number-heading > button { color: var(--ui-tone); background: var(--ui-tone-soft); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-number-heading > button:disabled { background: var(--ui-tone-soft); color: var(--ui-tone); opacity: .7; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-capability { border-color: var(--ui-tone-edge); background: var(--ui-paper); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-capability.enabled { border-color: var(--ui-tone-edge); background: var(--ui-tone-soft); box-shadow: 0 var(--ui-depth-small) 0 var(--ui-tone-edge); }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-capability-icon, :is(.companion-surface, .remote-themed)[data-ui='soft'] .model-capability.enabled .model-capability-icon { color: var(--ui-tone); background: transparent; border-color: transparent; box-shadow: none; width: 22px; }
-:is(.companion-surface, .remote-themed)[data-ui='soft'] .model-capability .room-switch > input:checked + .room-switch-track { background: var(--ui-tone); border-color: var(--ui-tone); }
 
 /* 独立模式的设置与菜单共享用途色，房间背景和角色舞台继续使用用户选择的资源。 */
 .standalone-design[data-ui='soft'] .settings-overview-profile { background: linear-gradient(115deg, var(--ui-rose-soft), var(--ui-paper)); border-color: var(--ui-rose-edge); }

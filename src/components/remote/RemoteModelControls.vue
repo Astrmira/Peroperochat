@@ -1,7 +1,7 @@
 <template>
   <div :class="compact ? 'chat-model-controls' : 'remote-model-controls'" :aria-busy="loading || saving">
     <div :class="compact ? 'chat-model-choice' : 'remote-model-choice'" data-ui-tone="blue">
-      <small v-if="!compact" class="model-control-label">{{ t('本会话模型') }}</small>
+      <small v-if="!compact" class="model-control-label">{{ t('对话模型') }}</small>
       <RemoteSelect :compact="compact" :display-label="compact ? modelLabel : undefined" :model-value="String(settings?.modelConfigId ?? '')" :label="t('本会话模型')" :placeholder="loading ? '读取模型…' : '选择模型'" :options="modelOptions" :disabled="blocked" @update:model-value="selectModel"><template #prefix><BrandIcon :brand="resolveModelBrand(settings?.effective?.modelId)" :size="compact ? 15 : 19" fallback="model" /></template></RemoteSelect>
     </div>
     <div :class="compact ? 'chat-effort-choice' : 'remote-effort-choice'" data-ui-tone="violet">

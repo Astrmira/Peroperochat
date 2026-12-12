@@ -79,12 +79,12 @@
 .remote-themed.remote-themed[data-ui='soft'] .room-switch > input:active + .room-switch-track::after { width: 20px; }
 .remote-themed.remote-themed[data-ui='soft'] .room-switch > input:checked:active + .room-switch-track::after { transform: translateX(14px); }
 
-/* 3. 表单与选择器：全站输入框统一浅灰胶囊底，聚焦切纯白并亮柔和主色细框。 */
+/* 表单与选择器共用轻底色，聚焦时以描边提示。 */
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-field, .settings-field) > :is(input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea, select),
 .remote-themed.remote-themed[data-ui='soft'] :is(.control-input, .remote-search, .phase-search, .remote-recovered-draft, .remote-connection-form > label > input, .remote-connection-form > label > textarea, .remote-connection-form > label > select, .journal-guidance textarea, .prompt-body-field > textarea, .answer-prefill-editor > textarea, .task-filter-dates input, .el-input__wrapper, .el-select__wrapper, .el-textarea__inner) {
   border: 1px solid color-mix(in srgb, var(--ui-line) 85%, transparent);
-  border-radius: 12px;
-  background: var(--ui-inset);
+  border-radius: 10px;
+  background: var(--control-fill);
   color: var(--ui-ink);
   box-shadow: none;
 }
@@ -99,8 +99,10 @@
 .remote-themed[data-ui='soft'] .remote-search input { font-size: var(--ui-label); }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-select:not(.remote-select-chip):not(.is-compact), .choice-picker:not(.is-compact)) {
   border: 1px solid var(--select-border, var(--ui-line));
-  border-radius: 12px;
-  background: var(--select-fill, var(--ui-inset));
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--select-fill, var(--control-fill));
   box-shadow: none;
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.remote-select-options, .choice-options) > button {
@@ -187,17 +189,17 @@
   background: var(--ui-blue-edge);
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button {
-  min-height: 54px;
-  padding: 10px 10px;
+  min-height: 48px;
+  padding: 8px 4px;
   border-radius: 12px;
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.conversation-actions, .remote-action-menu) > button > svg:first-child {
-  width: 36px;
-  height: 36px;
-  padding: 8px;
+  width: 21px;
+  height: 21px;
+  padding: 0;
   border: 0;
   border-radius: 10px;
-  background: var(--ui-tone-soft);
+  background: transparent;
   color: var(--ui-tone);
 }
 .remote-themed.remote-themed[data-ui='soft'] .conversation-actions > button[data-ui-tone='danger'] {
@@ -223,19 +225,19 @@
 }
 
 /* 6. 二/三/四级页面卡片、磁贴与图标：去彩虹渐变、去倾斜旋转、去贴纸伪元素，保持纯净留白。 */
-.remote-themed.remote-themed[data-ui='soft'] :is(.phase-card, .remote-manager-card, .remote-record, .remote-manager-record, .remote-greeting, .remote-resume-card, .phase-destinations, .phase-destination-button, .phase-welcome, .phase-assignment-main, .phase-profile-hero, .phase-stats-hero, .model-editor-hero, .model-editor-section, .model-number, .model-capability, .renewal-management-grid > button, .renewal-home-shortcuts > button, .renewal-background-entry, .chromatic-task-overview, .task-center-card, .prompt-entry-card, .prompt-draft-status, .answer-preference-card, .thread-tool-row, .file-browser-row, .remote-file-card, .file-unlock-card, .connection-card, .connections-spaces > button, .remote-home-inbox, .remote-inline-confirm, .background-editor, .phase-metric-grid > div, .remote-approval-card, .remote-input-card) {
+.remote-themed.remote-themed[data-ui='soft'] :is(.phase-card, .remote-manager-card, .remote-record, .remote-manager-record, .remote-greeting, .remote-resume-card, .phase-destinations, .phase-destination-button, .phase-welcome, .phase-assignment-main, .phase-profile-hero, .phase-stats-hero, .renewal-management-grid > button, .renewal-home-shortcuts > button, .renewal-background-entry, .chromatic-task-overview, .task-center-card, .prompt-entry-card, .prompt-draft-status, .answer-preference-card, .file-browser-row, .remote-file-card, .file-unlock-card, .connection-card, .connections-spaces > button, .remote-home-inbox, .remote-inline-confirm, .background-editor, .phase-metric-grid > div, .remote-approval-card, .remote-input-card) {
   border: 1px solid var(--ui-line);
   border-radius: 16px;
   background: var(--ui-paper);
   box-shadow: var(--ui-card-shadow);
 }
-.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.phase-card, .remote-manager-card, .remote-record, .remote-manager-record, .remote-greeting, .remote-resume-card, .phase-destinations, .phase-destination-button, .phase-welcome, .phase-assignment-main, .phase-profile-hero, .phase-stats-hero, .model-editor-hero, .model-editor-section, .model-number, .model-capability, .renewal-management-grid > button, .renewal-home-shortcuts > button, .renewal-background-entry, .chromatic-task-overview, .task-center-card, .prompt-entry-card, .prompt-draft-status, .answer-preference-card, .thread-tool-row, .file-browser-row, .remote-file-card, .file-unlock-card, .connection-card, .connections-spaces > button, .remote-home-inbox, .background-editor, .phase-metric-grid > div) {
+.remote-themed.remote-themed[data-ui='soft'][data-background='active'] :is(.phase-card, .remote-manager-card, .remote-record, .remote-manager-record, .remote-greeting, .remote-resume-card, .phase-destinations, .phase-destination-button, .phase-welcome, .phase-assignment-main, .phase-profile-hero, .phase-stats-hero, .renewal-management-grid > button, .renewal-home-shortcuts > button, .renewal-background-entry, .chromatic-task-overview, .task-center-card, .prompt-entry-card, .prompt-draft-status, .answer-preference-card, .file-browser-row, .remote-file-card, .file-unlock-card, .connection-card, .connections-spaces > button, .remote-home-inbox, .background-editor, .phase-metric-grid > div) {
   background: var(--bg-panel-fill);
 }
-.remote-themed.remote-themed[data-ui='soft'] :is(.remote-file-card::before, .model-editor-hero::before, .model-editor-hero::after, .model-editor-ornament, .remote-approval-card::before, .conversation-thread-row.is-featured::before) {
+.remote-themed.remote-themed[data-ui='soft'] :is(.remote-file-card::before, .remote-approval-card::before) {
   display: none;
 }
-.remote-themed.remote-themed[data-ui='soft'] :is(.prompt-entry-icon, .answer-setting-icon, .file-folder-tile, .model-reasoning-section .model-section-icon, .phase-destinations > button > :is(svg:first-child, .phase-tile-icon), .phase-card > h3 > svg, .remote-record-symbol, .connections-space-icon, .connection-glyph, .thread-tool-symbol, .model-capability-icon, .remote-file-open, .memory-confirm-symbol, .remote-empty-emblem) {
+.remote-themed.remote-themed[data-ui='soft'] :is(.prompt-entry-icon, .answer-setting-icon, .file-folder-tile, .phase-destinations > button > :is(svg:first-child, .phase-tile-icon), .phase-card > h3 > svg, .remote-record-symbol, .connections-space-icon, .connection-glyph, .remote-file-open, .memory-confirm-symbol, .remote-empty-emblem) {
   border-radius: 10px;
   transform: none;
   box-shadow: none;
@@ -245,29 +247,6 @@
 }
 .remote-themed.remote-themed[data-ui='soft'] .phase-agent-picker > button.selected .character-avatar {
   transform: none;
-}
-.remote-themed.remote-themed[data-ui='soft'] .model-reasoning-section {
-  background: var(--ui-paper);
-  border-color: var(--ui-line);
-}
-.remote-themed.remote-themed[data-ui='soft'] .model-number:nth-child(even) {
-  background: var(--ui-paper);
-}
-.remote-themed.remote-themed[data-ui='soft'] .model-number-heading {
-  background: var(--ui-inset);
-}
-.remote-themed.remote-themed[data-ui='soft'] .model-capability.enabled {
-  background: var(--ui-soft);
-  border-color: color-mix(in srgb, var(--ui-accent) 32%, var(--ui-line));
-}
-.remote-themed.remote-themed[data-ui='soft'] .thread-tool-row {
-  border-left: 3px solid var(--tool-tone);
-}
-.remote-themed.remote-themed[data-ui='soft'] .thread-tool-row:is([data-state='system'], [data-state='system-blocked'], [data-state='mode-disabled']) {
-  background: var(--ui-paper);
-}
-.remote-themed.remote-themed[data-ui='soft'] .thread-tool-row[data-state='manual-disabled'] {
-  background: var(--ui-inset);
 }
 .remote-themed.remote-themed[data-ui='soft'] :is(.prompt-category-picker > button, .answer-prefill-modes > button, .task-filter-trigger) {
   border-radius: 10px;
@@ -279,7 +258,7 @@
   border-radius: 0;
 }
 
-/* 7. 据点群聊完整极简化：无背景悬浮顶栏、纯净左右气泡与单行胶囊输入栏（@ 提及按需轻浮弹出）。 */
+/* 据点保留独立的滚动区域与输入区。 */
 .remote-themed.remote-themed[data-ui='soft'] .phase-conversation-hub.has-open-room {
   padding: 0;
   background: var(--ui-page);
@@ -295,95 +274,10 @@
   min-height: 0;
   overflow: hidden;
 }
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-heading.is-floating {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 6;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: calc(10px + env(safe-area-inset-top)) 14px 20px;
-  border: 0;
-  border-radius: 0;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ui-page) 92%, transparent) 0%, color-mix(in srgb, var(--ui-page) 58%, transparent) 62%, transparent 100%);
-  box-shadow: none;
-  pointer-events: none;
-}
-.remote-themed.remote-themed[data-ui='soft'][data-background='active'] .phase-room-heading.is-floating {
-  background: transparent;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-heading.is-floating::after { display: none; }
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-title {
-  pointer-events: auto;
-  position: absolute;
-  left: 50%;
-  top: calc(8px + env(safe-area-inset-top));
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-width: min(54vw, 240px);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-avatars {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-avatars > .character-avatar {
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  border-radius: 50%;
-  border: 2px solid var(--ui-raised);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ui-ink) 10%, transparent);
-  object-fit: cover;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-avatars > .character-avatar + .character-avatar {
-  margin-left: -8px;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-pill {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-  max-width: 100%;
-  padding: 3px 12px;
-  border: 1px solid color-mix(in srgb, var(--ui-line) 80%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ui-raised) 95%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--ui-ink) 7%, transparent);
-  color: var(--ui-ink);
-  line-height: 1.4;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-avatars + .phase-room-float-pill {
-  margin-top: -6px;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-pill > strong {
-  font-size: 13px;
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-room-float-pill > small {
-  flex: none;
-  font-size: 11px;
-  color: var(--ui-muted);
-}
 .remote-themed.remote-themed[data-ui='soft'] .phase-room-history {
   flex: 1;
   min-height: 0;
-  padding: calc(76px + env(safe-area-inset-top)) 14px 14px;
+  padding: 14px;
   background: var(--ui-page);
 }
 .remote-themed.remote-themed[data-ui='soft'][data-background='active'] .phase-room-history {
@@ -456,11 +350,11 @@
   font-size: 10px;
   opacity: .75;
 }
-.remote-themed.remote-themed[data-ui='soft'] .phase-group-delete-btn {
+.remote-themed.remote-themed[data-ui='soft'] .phase-group-more-btn {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 36px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -468,18 +362,11 @@
   color: var(--ui-muted);
   cursor: pointer;
 }
-.remote-themed.remote-themed[data-ui='soft'] .phase-group-delete-btn:hover:not(:disabled) {
+.remote-themed.remote-themed[data-ui='soft'] .phase-group-more-btn:hover:not(:disabled) {
   background: var(--ui-inset);
   color: var(--ui-ink);
 }
-.remote-themed.remote-themed[data-ui='soft'] .phase-group-delete-btn svg { width: 14px; height: 14px; }
-.remote-themed.remote-themed[data-ui='soft'] .phase-group-round {
-  margin: 0 0 12px 40px;
-  padding: 4px 10px;
-  border: 1px solid var(--ui-line);
-  border-radius: 12px;
-  background: var(--ui-inset);
-}
+.remote-themed.remote-themed[data-ui='soft'] .phase-group-more-btn svg { width: 14px; height: 14px; }
 .remote-themed.remote-themed[data-ui='soft'] .phase-room-latest {
   position: absolute;
   right: 14px;
@@ -527,113 +414,20 @@
   box-shadow: 0 2px 12px color-mix(in srgb, var(--ui-ink) 6%, transparent);
 }
 .remote-themed.remote-themed[data-ui='soft'] .phase-mention-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  gap: 5px;
-  min-width: 34px;
-  height: 34px;
-  margin-bottom: 1px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ui-ink);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 550;
-  cursor: pointer;
-  transition: background-color 140ms, color 140ms, box-shadow 140ms;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-trigger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ui-ink) 6%, transparent);
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-trigger.is-active {
-  background: var(--ui-raised);
-  color: var(--ui-accent);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--ui-ink) 8%, transparent);
-  padding: 0 9px 0 5px;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-trigger > .character-avatar {
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  border-radius: 50%;
-  border: 0;
-  box-shadow: none;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-at {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-label {
-  max-width: 68px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-popover {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% + 4px);
-  z-index: 12;
-  display: grid;
-  gap: 2px;
-  max-height: min(260px, 42dvh);
-  overflow-y: auto;
-  padding: 6px;
-  border: 1px solid var(--ui-line);
-  border-radius: 16px;
-  background: var(--ui-raised);
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--ui-ink) 12%, transparent);
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-popover > button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 11px;
-  background: transparent;
-  color: var(--ui-ink);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-popover > button:hover:not(:disabled) {
-  background: var(--ui-inset);
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-popover > button.selected {
-  background: var(--ui-soft);
-  color: var(--ui-accent);
-  font-weight: 600;
-}
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-popover > button > .character-avatar,
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-badge {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  border-radius: 50%;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
-  box-shadow: none;
-  background: var(--ui-inset);
-  color: var(--ui-muted);
+  border-radius: 50%;
+  color: var(--ui-mint);
+  background: transparent;
+  cursor: pointer;
 }
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-badge > svg { width: 14px; height: 14px; }
-.remote-themed.remote-themed[data-ui='soft'] .phase-mention-check {
-  margin-left: auto;
-  width: 15px;
-  height: 15px;
-  color: var(--ui-accent);
-}
+.remote-themed.remote-themed[data-ui='soft'] .phase-mention-trigger.is-active { background: var(--ui-mint-soft); }
+.remote-themed.remote-themed[data-ui='soft'] .phase-mention-trigger svg { width: 20px; height: 20px; }
 .remote-themed.remote-themed[data-ui='soft'] .phase-compose-line > textarea {
   flex: 1;
   min-width: 0;
@@ -674,7 +468,6 @@
 }
 @media (min-width: 760px) {
   .remote-themed.remote-themed[data-ui='soft'] .phase-room-history { padding-inline: max(24px, calc((100% - 760px) / 2)); }
-  .remote-themed.remote-themed[data-ui='soft'] .phase-room-heading.is-floating { padding-inline: max(20px, calc((100% - 760px) / 2)); }
   .remote-themed.remote-themed[data-ui='soft'] .phase-group-composer { max-width: 800px; width: 100%; align-self: center; }
 }
 

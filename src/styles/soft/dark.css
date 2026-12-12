@@ -104,11 +104,6 @@
   box-shadow: var(--ui-shadow);
   border-color: var(--ui-line);
 }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .conversation-thread-row.is-featured {
-  background: linear-gradient(125deg, var(--ui-soft), var(--ui-paper) 70%);
-  border-color: var(--ui-contour);
-}
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .conversation-thread-row.is-featured::before { width: 3px; opacity: .7; }
 .remote-themed[data-ui='soft'][data-remote-theme='dark'] .conversation-thread-more { background: transparent; box-shadow: none; }
 .remote-themed[data-ui='soft'][data-remote-theme='dark'] .phase-agent-picker > button > .character-avatar { border-color: var(--ui-raised); }
 
@@ -188,17 +183,6 @@
 .remote-themed[data-ui='soft'][data-remote-theme='dark'] .file-button.primary { color: var(--ui-on-accent); background: var(--ui-action); box-shadow: var(--ui-press-shadow); }
 .remote-themed[data-ui='soft'][data-remote-theme='dark'] .file-pdf-controls { background: var(--ui-glass); box-shadow: var(--ui-floating-shadow); }
 
-/* 模型配置的身份卡、内嵌数值与能力开关共用四层材质。 */
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-editor-hero::before { opacity: .06; }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-editor-hero::after { opacity: .14; }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-editor-brand { border-radius: 16px 16px 8px 16px; background: color-mix(in srgb, var(--ui-blue) 6%, var(--ui-paper)); box-shadow: var(--ui-shadow); }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-number { box-shadow: inset 0 1px 0 var(--ui-edge); }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-number:focus-within { border-color: var(--ui-accent); box-shadow: var(--ui-focus); }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-number-value > input { font-weight: 650; }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-number.is-custom { border-color: var(--ui-tone-edge); }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-reasoning-section { box-shadow: none; }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-reasoning-section .reasoning-picker { background: var(--ui-inset); box-shadow: none; }
-.remote-themed[data-ui='soft'][data-remote-theme='dark'] .model-capability.enabled { box-shadow: inset 0 1px 0 var(--ui-edge); }
 
 /* 富文本强调结构，保留图片、视频及文档自身的颜色。 */
 .remote-themed[data-ui='soft'][data-remote-theme='dark'] .markdown-body h3 { text-decoration-color: var(--ui-contour); text-decoration-thickness: 2px; }

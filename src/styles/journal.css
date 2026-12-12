@@ -156,15 +156,6 @@
 [data-journal] .connections-intro h2 { font-family:var(--journal-title); }
 [data-journal] .connections-spaces article { border-radius:14px; box-shadow:var(--ui-card-shadow,none); border-color:var(--ui-line); background:var(--ui-paper); }
 [data-journal] .connections-spaces article.selected { border-color:var(--ui-accent); background:var(--ui-soft); }
-[data-journal].remote-themed[data-ui] .phase-room-overview { background:var(--bg-panel-fill,var(--ui-paper)); border:1px solid var(--ui-line); border-radius:16px; box-shadow:var(--ui-card-shadow,none); margin-bottom:12px; }
-[data-journal].remote-themed[data-ui] .phase-room-overview > :is(p,small) { color:var(--ui-muted); }
-[data-journal].remote-themed[data-ui] .phase-room-grid { gap:10px; }
-[data-journal].remote-themed[data-ui] .phase-room-tile { grid-template-columns:52px minmax(0,1fr) 14px; min-height:76px; border:1px solid var(--ui-line); border-radius:16px; box-shadow:var(--ui-card-shadow,none); padding:12px; background:var(--bg-panel-fill,var(--ui-paper)); }
-[data-journal].remote-themed[data-ui] .chromatic-room-thumbnail { width:52px; height:52px; padding:0; overflow:hidden; border-radius:12px; transform:none; color:var(--ui-muted); background:var(--ui-neutral-inset); border:0; }
-[data-journal] .chromatic-room-thumbnail img { width:100%; height:100%; display:block; object-fit:cover; }
-[data-journal].remote-themed[data-ui] .conversation-thread-row { background:var(--bg-panel-fill,var(--ui-paper)); border:1px solid var(--ui-line); border-radius:16px; box-shadow:var(--ui-card-shadow,none); margin-bottom:10px; }
-[data-journal].remote-themed[data-ui] .conversation-thread-row.is-featured { border-color:color-mix(in srgb,var(--ui-accent) 42%,var(--ui-line)); }
-[data-journal] .conversation-thread-footer { border-top:1px solid var(--ui-line); }
 [data-journal] .remote-tool-trace:has(.remote-tool-count) > summary { grid-template-columns:23px minmax(0,1fr) auto auto 12px; }
 :is([data-journal],[data-local-theme]) .journal-prose .remote-rich-block + .remote-rich-block { margin-top:0; }
 :is([data-journal],[data-local-theme]) .journal-prose > .markdown-body > :first-child { margin-top:0; }

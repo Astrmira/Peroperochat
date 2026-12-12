@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-icons="keyline">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>PeroperoChat · 对话与据点交互稿</title>
+  <link rel="stylesheet" href="../interior-kit/studio.css">
+  <link rel="stylesheet" href="../interior-kit/interior.css">
+  <link rel="stylesheet" href="chat.css">
+  <link rel="stylesheet" href="../keyline/compare.css">
+  <script defer src="../standard-themes/icons.js"></script>
+  <script defer src="../keyline/icons.js"></script>
+  <script defer src="scenes.js"></script>
+  <script defer src="prototype.js"></script>
+</head>
+<body>
+  <header class="studio-bar">
+    <div class="wordmark"><span data-icon="bow"></span><strong>PeroperoChat</strong><span class="edition">对话设计稿</span></div>
+    <nav class="board-nav" aria-label="设计稿分组">
+      <button data-set="talk">对话</button>
+      <button data-set="read">消息细节</button>
+      <button data-set="manage">会话管理</button>
+      <button data-set="house">据点</button>
+      <button data-set="motion">动态演示</button>
+    </nav>
+    <div class="studio-tools">
+      <div class="lights icon-choice" role="group" aria-label="图标方案">
+        <button data-icons-choice="original" aria-pressed="false">原版</button>
+        <button data-icons-choice="keyline" aria-pressed="true">Keyline</button>
+      </div>
+      <div class="lights">
+        <button data-light="light" aria-label="浅色" aria-pressed="true"><span data-icon="sun"></span><span>浅色</span></button>
+        <button data-light="dark" aria-label="暗色" aria-pressed="false"><span data-icon="moon"></span><span>暗色</span></button>
+      </div>
+      <button id="reset" title="重新展示本组" aria-label="重新展示本组" data-icon="refresh"></button>
+    </div>
+  </header>
+  <main id="stage" aria-label="对话交互原型"></main>
+  <footer class="studio-note"><span id="note"></span><span>·</span>仅本地示例<span>·</span><a href="../interior-kit/index.html">二级页面与组件</a></footer>
+</body>
+</html>

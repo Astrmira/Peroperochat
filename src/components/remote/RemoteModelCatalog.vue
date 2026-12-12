@@ -1,18 +1,26 @@
 <template>
   <div class="remote-model-catalog">
+    <div class="model-catalog-toolbar">
+      <label v-if="kind === 'models'" :for="fieldId">{{ t('模型 ID') }}</label>
+      <RemoteAction icon="refresh" :tone="kind === 'models' ? 'quiet' : 'secondary'" :busy="fetching" :disabled="disabled || !online || providerNeedsSave" @click="fetchModels">{{ t(fetching ? '获取中…' : kind === 'models' ? '获取列表' : '获取模型列表') }}</RemoteAction>
+      <small v-if="loaded && models.length && kind !== 'models'">{{ t('{0} 个可用模型', [models.length]) }}</small>
+    </div>
+    <div v-if="kind === 'models'" class="model-value-control">
+      <input :id="fieldId" :value="modelValue.modelId || ''" :disabled="disabled" :maxlength="maxLength" required autocomplete="off" autocapitalize="none" spellcheck="false" :placeholder="t('输入或从列表中选择')" @input="$emit('input', inputValue($event))" />
+      <RemoteSelect v-if="models.length" ref="picker" :model-value="String(modelValue.modelId || '')" :label="t('选择模型') + ' · ' + t('{0} 个可用模型', [models.length])" :options="models.map(id => ({ value: id, label: id }))" :disabled="disabled || fetching" @update:model-value="$emit('select', $event)" />
+    </div>
     <RemoteFeedback :message="error" @dismiss="error = ''" />
-    <div class="model-catalog-toolbar"><RemoteAction icon="refresh" :busy="fetching" :disabled="disabled || !online || providerNeedsSave" @click="fetchModels">{{ t('获取模型列表') }}</RemoteAction><small v-if="loaded && models.length">{{ t('{0} 个可用模型', [models.length]) }}</small></div>
     <p v-if="providerNeedsSave" class="model-catalog-hint">{{ t('先保存连接，再获取模型列表。') }}</p>
     <template v-if="models.length">
-      <RemoteSelect v-if="kind === 'models'" :model-value="String(modelValue.modelId || '')" :display-label="modelValue.modelId || undefined" :label="t('选择模型')" :placeholder="t('从列表选择模型')" :options="models.map(id => ({ value: id, label: id }))" :disabled="disabled || fetching" @update:model-value="$emit('select', $event)" />
-      <details v-else class="model-catalog-results"><summary>{{ t('查看可用模型') }}<RemoteIcon name="down" /></summary><label class="model-catalog-search"><RemoteIcon name="search" /><input v-model="search" type="search" :placeholder="t('搜索模型')" :aria-label="t('搜索模型')" /></label><ul><li v-for="id in visibleModels" :key="id">{{ id }}</li></ul><p v-if="!visibleModels.length" class="model-catalog-hint">{{ t('没有找到对应内容') }}</p></details>
+      <details v-if="kind !== 'models'" class="model-catalog-results"><summary>{{ t('查看可用模型') }}<RemoteIcon name="down" /></summary><label class="model-catalog-search"><RemoteIcon name="search" /><input v-model="search" type="search" :placeholder="t('搜索模型')" :aria-label="t('搜索模型')" /></label><ul><li v-for="id in visibleModels" :key="id">{{ id }}</li></ul><p v-if="!visibleModels.length" class="model-catalog-hint">{{ t('没有找到对应内容') }}</p></details>
     </template>
     <p v-else-if="loaded" class="model-catalog-hint">{{ t('列表为空，可手动填写模型 ID。') }}</p>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
+import { computed, ref, useId, nextTick, watch, onBeforeUnmount } from 'vue'
+import { inputValue } from '../../utils/domEvents'
 import RemoteAction from './RemoteAction.vue'
 import RemoteFeedback from './RemoteFeedback.vue'
 import RemoteIcon from './RemoteIcon.vue'
@@ -21,8 +29,10 @@ import { useRemoteManagement } from '../../composables/useRemoteManagement'
 import { remoteState } from '../../stores/remote'
 import { t } from '../../i18n/remote'
 
-const props = defineProps({ kind: String, modelValue: { type: Object, default: () => ({}) }, recordId: [String, Number], connectionDirty: Boolean, disabled: Boolean })
-defineEmits(['select'])
+const props = defineProps({ kind: String, active: Boolean, maxLength: Number, modelValue: { type: Object, default: () => ({}) }, recordId: [String, Number], connectionDirty: Boolean, disabled: Boolean })
+defineEmits(['select', 'input'])
+const fieldId = `model-id-${useId()}`
+const picker = ref(null)
 const { read, guard } = useRemoteManagement()
 const fetching = ref(false), loaded = ref(false), error = ref(''), models = ref([]), search = ref('')
 const online = computed(() => remoteState.connection === 'online')
@@ -56,6 +66,9 @@ async function fetchModels() {
     loaded.value = true
   } catch (failure) { if (!disposed && request === generation) error.value = failure.message }
   finally { if (!disposed) fetching.value = false }
+  if (props.kind !== 'models' || !models.value.length) return
+  await nextTick()
+  if (!disposed && request === generation && props.active && form.modelId === props.modelValue.modelId) picker.value?.showOptions()
 }
 </script>
 
@@ -64,7 +77,6 @@ async function fetchModels() {
 .model-catalog-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .model-catalog-toolbar>small{font-size:11px;color:var(--room-muted)}
 .model-catalog-hint{font-size:11px;line-height:1.7;color:var(--room-muted);margin:8px 0}
-.remote-model-catalog>.remote-select{margin-top:9px}
 .model-catalog-results{margin-top:12px;padding:12px;border:1px solid var(--room-line);border-radius:12px;background:var(--room-subtle)}
 .model-catalog-results>summary{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--room-accent);cursor:pointer;list-style:none;min-height:28px}
 .model-catalog-results>summary>svg{width:14px;height:14px}

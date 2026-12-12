@@ -3,7 +3,7 @@
     <div v-if="open" class="remote-bubble-menu-root" @pointerdown.self="onBackdropTap" @click.self="onBackdropTap" @contextmenu.prevent @selectstart.prevent>
       <Transition name="soft-popover" appear>
         <div ref="panel" class="remote-bubble-menu remote-themed" role="menu" data-ui="soft" :data-remote-theme="theme?.mode || 'light'" :data-journal="theme?.mode || 'light'" :data-reduce-motion="theme?.reduceMotion ? 'true' : undefined" :style="[theme?.style, menuStyle]" @click.stop>
-          <button v-for="item in items" :key="item.id" type="button" role="menuitem" :class="{ 'is-danger': item.danger, 'is-active': item.active }" :disabled="item.disabled" @click="choose(item)">
+          <button v-for="item in items" :key="item.id" type="button" role="menuitem" :data-ui-tone="tones[item.id] || 'blue'" :class="{ 'is-danger': item.danger, 'is-active': item.active }" :disabled="item.disabled" @click="choose(item)">
             <RemoteIcon :name="item.icon" />
             <span>{{ item.label }}</span>
           </button>
@@ -18,6 +18,7 @@ import { inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import RemoteIcon from './RemoteIcon.vue'
 import { REMOTE_THEME } from '../../services/remoteTheme'
 
+const tones = { copy: 'blue', quote: 'mint', detail: 'violet', speech: 'rose', regenerate: 'mint', edit: 'amber', rewind: 'danger' }
 const props = defineProps({
   open: Boolean,
   anchor: { type: Object, default: null },
@@ -134,9 +135,9 @@ onBeforeUnmount(() => {
   transition: background-color 140ms, color 140ms, transform 160ms var(--ui-spring);
 }
 .remote-bubble-menu > button > svg {
-  width: 17px;
-  height: 17px;
-  color: var(--ui-muted);
+  width: 19px;
+  height: 19px;
+  color: var(--ui-tone);
 }
 .remote-bubble-menu > button:hover:not(:disabled) {
   background: var(--ui-soft);

@@ -1,0 +1,119 @@
+/* 线条对齐 24 格图标，小尺寸图标略加粗。 */
+.keyline-mark { stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; fill-opacity: 1; }
+.keyline-fill { fill-opacity: .26; }
+:is([data-remote-theme=dark], [data-local-theme=dark]) .keyline-fill { fill-opacity: .3; }
+:is(.model-editor-glance, .chat-side-title small, .remote-tool-trace, .chat-process, .chat-float-action) .keyline-mark { stroke-width: 1.95; }
+
+.remote-themed[data-ui='soft'] {
+  --control-fill: color-mix(in srgb, var(--ui-accent) 4%, var(--ui-paper));
+  --field-gap: 18px;
+  --section-gap: 22px;
+  --label-size: max(13px, calc(var(--ui-text) - 2px));
+}
+.remote-themed[data-ui].room-drawer-overlay.is-detail-page .room-drawer-header {
+  display: grid;
+  grid-template-columns: minmax(52px, 16%) minmax(0, 1fr) minmax(52px, 16%);
+  align-items: center;
+  min-height: calc(52px + env(safe-area-inset-top));
+  padding: calc(4px + env(safe-area-inset-top)) 10px 4px;
+  gap: 4px;
+}
+.remote-themed[data-ui].is-detail-page .room-drawer-header > div { text-align: center; min-width: 0; }
+.remote-themed[data-ui].is-detail-page .room-drawer-header h2 { font-size: max(17px, var(--ui-text)); line-height: 1.35; overflow-wrap: anywhere; }
+.remote-themed[data-ui].room-drawer-overlay .room-drawer-header > .room-icon-button {
+  width: 42px; height: 42px; min-width: 42px; min-height: 42px;
+  background: none; border: 0; color: var(--ui-muted); box-shadow: none;
+}
+.remote-themed[data-ui].is-detail-page .drawer-page-back { justify-self: start; margin: 0; }
+.remote-themed[data-ui].room-drawer-overlay .drawer-save {
+  justify-self: end; min-height: 44px; min-width: 44px;
+  background: none; border: 0; padding: 0 4px; color: var(--ui-accent);
+  font: inherit; font-size: 15px; font-weight: 650; cursor: pointer;
+}
+.remote-themed .drawer-save:disabled { opacity: .45; cursor: default; }
+.remote-themed[data-ui].room-drawer-overlay .room-drawer-content { padding-inline: clamp(16px, 5vw, 24px); }
+.remote-themed[data-ui].is-detail-page:not([data-background=active]) .room-drawer-panel:has(.model-editor, .thread-overview, .phase-settings-form) { background: var(--ui-paper); }
+
+.remote-themed[data-ui] .room-drawer-content .remote-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--field-gap); min-width: 0; }
+.remote-themed[data-ui] .remote-fields > .remote-field:not(.is-switch) { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; margin: 0; min-width: 0; }
+.remote-themed[data-ui] .remote-fields .remote-field:not(.is-switch) > span:first-child { font-size: var(--label-size); font-weight: 550; line-height: 1.45; }
+.remote-themed[data-ui] .remote-fields .remote-field.is-switch { min-height: 46px; gap: 12px; margin: 0; }
+.remote-themed[data-ui] .room-drawer-content :is(.remote-field, .remote-connection-form > label, .settings-field) > input:not([type=checkbox],[type=radio],[type=range],[type=file]),
+.remote-themed[data-ui] .room-drawer-content :is(.remote-field, .remote-connection-form > label) > select {
+  box-sizing: border-box; min-height: 40px; height: auto; padding: 8px 12px;
+  width: 100%; min-width: 0; margin: 0; line-height: 1.4; font-size: max(15px, var(--ui-text));
+}
+.remote-themed[data-ui] .remote-fields textarea { min-width: 0; padding: 10px 12px; font: inherit; line-height: 1.55; }
+.remote-themed[data-ui] :is(.remote-search, .phase-search) { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 12px; }
+.remote-themed[data-ui] :is(.remote-search, .phase-search) > input { flex: 1; min-width: 0; min-height: 38px; padding: 0; border: 0; background: transparent; color: var(--ui-ink); outline: none; box-shadow: none; }
+.remote-themed[data-ui] .remote-select-options { gap: 0; }
+.remote-themed[data-ui] .remote-select-options > button { min-height: 46px; padding: 10px 12px; font-size: 14px; }
+.remote-themed[data-ui] .remote-search + .remote-select-options { margin-top: 12px; }
+.remote-themed[data-ui] :is(.phase-settings-form, .model-editor-panel) > .remote-fields { margin: 0; }
+.remote-themed[data-ui] .model-editor .model-editor-tabs { font-size: 13px; border: 0; background: var(--control-fill); }
+.remote-themed[data-ui] .model-editor .model-editor-tabs button.selected { background: var(--ui-paper); color: var(--ui-accent); }
+.remote-themed[data-ui] .model-editor .remote-model-catalog { margin: 0; min-width: 0; }
+.remote-themed[data-ui] .model-editor .model-catalog-toolbar { display: flex; justify-content: space-between; align-items: center; font-size: var(--label-size); font-weight: 550; margin: -6px 0 1px; }
+.remote-themed[data-ui] .model-editor .model-catalog-toolbar .remote-purpose-action {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 34px; border: 0; padding: 0; margin: 0;
+  background: none; color: var(--ui-accent); font-size: 13px; box-shadow: none;
+}
+.model-editor .model-catalog-toolbar svg { width: 15px; height: 15px; }
+.model-value-control {
+  display: flex; align-items: center; min-width: 0; gap: 9px; min-height: 40px; padding: 0 12px;
+  border-radius: 10px; border: 1px solid var(--ui-contour); background: var(--control-fill);
+  transition: border-color .16s, box-shadow .16s;
+}
+.model-value-control:focus-within { background: var(--ui-paper); border-color: var(--ui-accent); box-shadow: var(--ui-focus); }
+.model-value-control:has(input:user-invalid) { border-color: var(--danger); }
+.remote-themed[data-ui] .model-editor .model-value-control input {
+  width: 0; flex: 1; min-width: 0; min-height: 38px; margin: 0; padding: 0; background: none;
+  color: var(--ui-ink); border: 0; box-shadow: none; outline: 0; font: inherit; font-weight: 400; font-size: max(15px, var(--ui-text));
+}
+.remote-themed[data-ui] .model-editor .model-value-control .remote-select:not(.remote-select-chip) {
+  flex: none; display: grid; place-items: center; min-height: 38px; min-width: 40px; width: 40px;
+  margin: 0 -10px 0 0; padding: 0; border: 0; box-shadow: none; background: transparent;
+}
+.model-editor .model-value-control .remote-select > span { display: none; }
+.model-editor .model-value-control .remote-select > svg { width: 17px; height: 17px; }
+.model-editor .model-editor-panel > .model-editor-section + .model-editor-section { border-top: 1px solid var(--ui-line); padding-top: var(--section-gap); }
+.remote-themed[data-ui] .phase-settings-form > .phase-card:has(.remote-fields) { padding-inline: 0; border: 0; background: transparent; box-shadow: none; }
+.remote-themed[data-ui] .phase-settings-form .phase-profile-hero { padding-block: 12px; background: none; border: 0; box-shadow: none; }
+
+/* 设置首页始终保留在内存中，子页返回时仍能显示未保存的更改。 */
+.thread-overview { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--section-gap); }
+.thread-persona {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 78px; padding: 12px 18px;
+  background: linear-gradient(115deg, var(--ui-blue-soft), var(--ui-violet-soft) 65%, var(--ui-rose-soft)); border-radius: 18px;
+}
+.thread-persona strong { font-size: 18px; overflow-wrap: anywhere; }
+.thread-persona svg { color: var(--ui-rose); width: 19px; height: 19px; vertical-align: middle; }
+.thread-persona small { display: block; margin-top: 4px; font-size: 12px; color: var(--ui-muted); }
+.thread-persona .character-avatar { order: -1; flex: none; width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--ui-paper); }
+.thread-persona > div { min-width: 0; flex: 1; }
+.thread-persona button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 0; background: none; cursor: pointer; }
+.thread-persona button svg { color: var(--ui-accent); }
+.thread-categories > button[data-ui-tone=danger] { color: var(--danger); }
+.thread-categories > button:disabled,.thread-persona button:disabled { opacity: .5; cursor: default; }
+.thread-overview h3 { margin: 0 0 5px; font-size: 15px; line-height: 1.5; }
+.thread-categories h3 { border-top: 1px solid var(--ui-line); padding-top: 18px; }
+.thread-categories h3:not(:first-child) { margin-top: 14px; }
+.remote-themed .thread-overview .remote-model-controls { display: grid; grid-template-columns: minmax(0,1fr); margin: 0; gap: 0; }
+.remote-themed .thread-preferences :is(.remote-model-choice, .remote-effort-choice, .thread-mode-row), .thread-categories > button {
+  display: flex; align-items: center; min-height: 48px; gap: 12px; font-size: 14px;
+}
+.remote-themed .thread-preferences .model-control-label { color: var(--ui-ink); font-size: inherit; padding: 0; }
+.remote-themed[data-ui] .thread-overview .thread-preferences .remote-select:not(.is-compact) {
+  display: flex; align-items: center; flex: 1; min-width: 0; min-height: 44px; gap: 8px;
+  margin: 0; padding: 0; background: none; border: 0; font-size: 14px; color: var(--ui-muted);
+}
+.thread-preferences .remote-select > span:not(.brand-icon) { text-align: end; }
+.thread-categories > button { width: 100%; padding: 0; background: transparent; border: 0; font-family: inherit; color: var(--ui-ink); cursor: pointer; }
+.thread-categories > button svg:first-child { width: 20px; height: 20px; color: var(--ui-tone); }
+.thread-categories > button svg:last-child { width: 15px; height: 15px; color: var(--ui-muted); }
+.thread-categories > button span { margin-inline-end: auto; }
+.thread-categories > button small { color: var(--ui-muted); }
+.thread-categories > button:active { background: var(--control-fill); }
+@media (max-width: 359px) {
+  .thread-preferences .remote-select > svg:first-child { display: none; }
+}

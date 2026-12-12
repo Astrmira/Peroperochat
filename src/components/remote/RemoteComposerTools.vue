@@ -6,15 +6,19 @@
         <div class="chat-tray-pills">
           <RemoteModelControls compact :thread-id="threadId" :disabled="blocked || running" @changed="$emit('changed')" @capabilities="$emit('capabilities', $event)" @pending="$emit('pending')" @busy="$emit('busy', $event)" />
           <div class="chat-tray-pill-row" data-ui-tone="blue">
-            <RemoteSelect compact :model-value="interactionMode || 'chat'" :label="t('对话模式')" :options="modeOptions" :disabled="modeDisabled" @update:model-value="$emit('interaction', $event)"><template #prefix><RemoteIcon :name="modeIcon" /></template></RemoteSelect>
+            <RemoteModePicker compact :interaction-mode="interactionMode" :disabled="modeDisabled" @change="$emit('interaction', $event)" />
             <button type="button" class="chat-context-meter" data-ui-tone="mint" :aria-label="t('查看上下文用量')" @click="trayOpen = false; budgetOpen = true"><RemoteIcon name="pulse" /><span>{{ budgetLabel }}</span><RemoteIcon name="next" /></button>
           </div>
         </div>
         <div class="chat-tray-grid">
-          <button type="button" data-ui-tone="rose" :disabled="attachDisabled" @click="pick('attach')"><RemoteIcon name="image" /><span>{{ t('图片/文件') }}</span></button>
-          <button type="button" data-ui-tone="blue" :disabled="blocked" @click="pick('settings')"><RemoteIcon name="tools" /><span>{{ t('会话设置') }}</span></button>
+          <button type="button" data-ui-tone="blue" :disabled="attachDisabled" @click="pick('image')"><RemoteIcon name="image" /><span>{{ t('发图片') }}</span></button>
+          <button type="button" data-ui-tone="amber" :disabled="attachDisabled" @click="pick('attach')"><RemoteIcon name="file" /><span>{{ t('发文件') }}</span></button>
+          <button type="button" data-ui-tone="violet" :disabled="blocked" @click="pick('settings')"><RemoteIcon name="tuning" /><span>{{ t('会话设置') }}</span></button>
+          <button type="button" data-ui-tone="mint" :disabled="blocked" @click="pick('tools')"><RemoteIcon name="tool" /><span>{{ t('工具') }}</span></button>
+          <button type="button" data-ui-tone="rose" :disabled="blocked || running" @click="pick('new-thread')"><RemoteIcon name="branch" /><span>{{ t('新建会话') }}</span></button>
+        </div>
+        <div class="chat-tray-grid chat-tray-extras">
           <button type="button" data-ui-tone="amber" @click="pick('workbench')"><RemoteIcon name="folder" /><span>{{ t('工作台') }}</span></button>
-          <button type="button" data-ui-tone="mint" :disabled="blocked || running" @click="pick('new-thread')"><RemoteIcon name="plus" /><span>{{ t('新建会话') }}</span></button>
           <button type="button" data-ui-tone="rose" :disabled="blocked" @click="pick('voice')"><RemoteIcon name="mic" /><span>{{ t('语音输入') }}</span></button>
           <button type="button" data-ui-tone="violet" @click="pick('image-mode')"><RemoteIcon name="tuning" /><span>{{ imageLabel || t('识图方式') }}</span></button>
           <button type="button" data-ui-tone="violet" :disabled="blocked" @click="trayOpen = false; answerPreferencesOpen = true"><RemoteIcon name="edit" /><span>{{ tr('预填充') }}</span></button>
@@ -36,7 +40,7 @@
 import RemoteFeedback from './RemoteFeedback.vue'
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import RoomDrawer from '../companion/RoomDrawer.vue'
-import RemoteSelect from './RemoteSelect.vue'
+import RemoteModePicker from './RemoteModePicker.vue'
 import RemoteModelControls from './RemoteModelControls.vue'
 import RemoteIcon from './RemoteIcon.vue'
 import RemoteAction from './RemoteAction.vue'
@@ -46,19 +50,12 @@ import { remoteClient } from '../../services/remote'
 import { currentToken, assertToken, sameToken } from '../../stores/mode'
 
 const props = defineProps({ threadId: String, agentId: String, content: String, blocked: Boolean, attachDisabled: Boolean, running: Boolean, modeDisabled: Boolean, interactionMode: String, imageLabel: String })
-const emit = defineEmits(['attach', 'actions', 'interaction', 'image-mode', 'settings', 'voice', 'new-thread', 'clear', 'workbench', 'changed', 'capabilities', 'pending', 'restore', 'busy'])
+const emit = defineEmits(['image', 'tools', 'attach', 'actions', 'interaction', 'image-mode', 'settings', 'voice', 'new-thread', 'clear', 'workbench', 'changed', 'capabilities', 'pending', 'restore', 'busy'])
 
 const token = currentToken(), root = ref(null), budget = ref(null), budgetError = ref(''), budgetOpen = ref(false), trayOpen = ref(false), recovery = ref(null)
 const recoveryOpen = ref(false)
 const answerPreferencesOpen = ref(false), answerPreferences = ref(null)
 const tr = source => t(source, [], 'answer-preferences')
-const modeOptions = computed(() => [
-  { value: 'solo', icon: 'heart', label: t('单聊', [], 'ui'), description: t('专注对话，角色直接回复') },
-  { value: 'minimal', icon: 'leaf', label: t('极简'), description: t('轻量对话') },
-  { value: 'chat', icon: 'chat', label: t('聊天'), description: t('日常交流') },
-  { value: 'work', icon: 'code', label: t('工作'), description: t('处理任务与工具操作') },
-])
-const modeIcon = computed(() => modeOptions.value.find(option => option.value === props.interactionMode)?.icon || 'chat')
 const budgetLabel = computed(() => budget.value?.maxInputTokens > 0 ? `${compact(budget.value.usedTokens)} / ${compact(budget.value.maxInputTokens)}` : props.running ? t('生成中') : t('上下文'))
 let timer, request = 0, disposed = false
 

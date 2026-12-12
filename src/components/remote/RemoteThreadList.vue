@@ -1,17 +1,27 @@
 <template>
   <div class="conversation-thread-list">
+    <label v-if="threads.length > 4 || query" class="phase-search">
+      <RoomIcon name="search" />
+      <input v-model="query" type="search" :placeholder="t('查找本页对话')" :aria-label="t('查找本页对话')" />
+    </label>
+    <p v-if="query && !groups.length" class="phase-empty">{{ t('没有找到对应内容') }}</p>
     <section v-for="group in groups" :key="group.id">
-    <h3 class="chromatic-section-label">{{ t(group.label) }}</h3>
-    <article v-for="item in group.items" :key="item.id" class="conversation-thread-row" :class="{ 'is-current': item.id === selectedId, 'is-holding': holdingId === item.id, 'is-featured': item.threadKind === 'main' }">
-      <button type="button" class="conversation-thread-open" :disabled="disabled" :aria-current="item.id === selectedId ? 'true' : undefined"
-        @pointerdown="startHold($event, item)" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
-        @contextmenu.prevent="showActions(item)" @click="open($event, item)">
-        <RemoteAvatar :id="item.agentId || agentId" :label="agents.find(agent => agent.id === (item.agentId || agentId))?.name" />
-        <span><strong>{{ item.title || t('新的对话') }}</strong><small :title="remoteDate(item.updatedAt || item.createdAt)">{{ agents.find(agent => agent.id === (item.agentId || agentId))?.name }} · {{ remoteDate(item.updatedAt || item.createdAt, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</small></span>
-      </button>
-      <button type="button" class="conversation-thread-more" :disabled="disabled || !online" :aria-label="t('管理会话：{0}', [item.title || t('新的对话')])" :title="t('会话管理')" @click="showActions(item)"><RoomIcon name="more" /></button>
-      <div v-if="item.threadKind === 'main'" class="conversation-thread-footer"><span class="chromatic-tag" data-ui-tone="rose"><RoomIcon name="chat" />{{ t('主会话') }}</span><button type="button" class="chromatic-action" :disabled="disabled" @click="continueThread($event, item)">{{ t('接着聊') }}<RoomIcon name="next" /></button></div>
-    </article>
+      <h3 class="chromatic-section-label">{{ t(group.label) }}</h3>
+      <article v-for="item in group.items" :key="item.id" class="conversation-thread-row" :class="{ 'is-current': item.id === selectedId, 'is-holding': holdingId === item.id }">
+        <button type="button" class="conversation-thread-open" :disabled="disabled" :aria-current="item.id === selectedId ? 'true' : undefined"
+          @pointerdown="startHold($event, item)" @pointermove="moveHold" @pointerup="cancelHold" @pointercancel="cancelHold" @pointerleave="cancelHold"
+          @contextmenu.prevent="showActions(item)" @click="open($event, item)">
+          <RoomIcon v-if="item.threadKind === 'side'" class="thread-branch" name="branch" />
+          <RemoteAvatar v-else :id="item.agentId || agentId" :label="agents.find(agent => agent.id === (item.agentId || agentId))?.name" />
+          <span>
+            <strong>{{ item.title || t('新的对话') }}</strong>
+            <small v-if="item.id === selectedId && draftPreview"><em>{{ t('草稿') }}</em> {{ draftPreview }}</small>
+            <small v-else>{{ agents.find(agent => agent.id === (item.agentId || agentId))?.name }} · {{ remoteDate(item.updatedAt || item.createdAt, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }}</small>
+          </span>
+          <RoomIcon v-if="item.id === selectedId" name="check" class="thread-current" :aria-label="t('当前会话')" />
+        </button>
+        <button type="button" class="conversation-thread-more" :disabled="disabled || !online" :aria-label="t('管理会话：{0}', [item.title || t('新的对话')])" :title="t('会话管理')" @click="showActions(item)"><RoomIcon name="more" /></button>
+      </article>
     </section>
   </div>
 </template>
@@ -22,12 +32,18 @@ import RemoteAvatar from './RemoteAvatar.vue'
 import RoomIcon from '../companion/RoomIcon.vue'
 import { t, remoteDate } from '../../i18n/remote'
 
-const props = defineProps({ threads: { type: /** @type {import('vue').PropType<import('../../types/ui').DataRecord[]>} */ (Array), default: () => [] }, agents: { type: Array, default: () => [] }, agentId: String, selectedId: String, online: Boolean, disabled: Boolean, firstPage: { type: Boolean, default: true } })
+const props = defineProps({ threads: { type: /** @type {import('vue').PropType<import('../../types/ui').DataRecord[]>} */ (Array), default: () => [] }, agents: { type: Array, default: () => [] }, agentId: String, selectedId: String, draftPreview: String, online: Boolean, disabled: Boolean, firstPage: { type: Boolean, default: true } })
 const emit = defineEmits(['open', 'manage'])
+const query = ref('')
+watch(() => props.agentId, () => { query.value = '' })
+const visible = computed(() => {
+  const term = query.value.trim().toLowerCase()
+  return term ? props.threads.filter(item => (item.title || t('新的对话')).toLowerCase().includes(term)) : props.threads
+})
 const groups = computed(() => [
-  { id: 'main', label: '主会话', items: props.threads.filter(item => item.threadKind === 'main') },
-  { id: 'side', label: '侧会话', items: props.threads.filter(item => item.threadKind === 'side') },
-  { id: 'legacy', label: props.firstPage ? '最近会话' : '其他会话', items: props.threads.filter(item => !['main', 'side'].includes(item.threadKind)) },
+  { id: 'main', label: '主会话', items: visible.value.filter(item => item.threadKind === 'main') },
+  { id: 'side', label: '侧会话', items: visible.value.filter(item => item.threadKind === 'side') },
+  { id: 'legacy', label: props.firstPage ? '最近会话' : '其他会话', items: visible.value.filter(item => !['main', 'side'].includes(item.threadKind)) },
 ].filter(group => group.items.length))
 const holdingId = ref(null)
 let timer = null, pointer = null, suppressedClick = null
@@ -57,7 +73,6 @@ function open(event, item) {
   suppressedClick = null
   if (!props.disabled) emit('open', item)
 }
-function continueThread(event, item) { suppressedClick = null; open(event, item) }
 watch(() => [props.threads, props.disabled, props.online], cancelHold)
 onBeforeUnmount(cancelHold)
 </script>
@@ -69,7 +84,10 @@ onBeforeUnmount(cancelHold)
 .conversation-thread-open>.character-avatar{width:44px;height:44px;min-width:44px;flex:none;border-radius:14px}
 .conversation-thread-open>span:not(.character-avatar){flex:1;min-width:0}
 .conversation-thread-open strong{font-size:14px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.conversation-thread-open small{display:block;color:var(--room-muted);font-size:11px;margin-top:6px}
+.conversation-thread-open small{display:block;color:var(--room-muted);font-size:12px;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.conversation-thread-open em{font-style:normal;color:var(--ui-rose)}
+.conversation-thread-open .thread-current{flex:none;width:17px;height:17px;color:var(--ui-accent)}
+.conversation-thread-open .thread-branch{flex:none;width:40px;height:40px;padding:9px;border-radius:13px;color:var(--ui-violet);background:var(--ui-violet-soft)}
 .conversation-thread-more{display:grid;place-items:center;width:44px;height:44px;flex:none;margin-right:3px;border:1px solid var(--room-line);border-radius:13px;background:var(--room-surface);color:var(--room-accent);transition:transform .15s ease,background .15s ease}
 .conversation-thread-more>svg{width:20px;height:20px}
 .conversation-thread-more:active{transform:scale(.94);background:var(--room-accent-soft)}

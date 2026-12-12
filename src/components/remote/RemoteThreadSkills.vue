@@ -2,18 +2,21 @@
   <section class="remote-thread-skills">
     <RemoteFeedback :message="error" />
     <RemoteFeedback :message="notice" tone="success" />
-    <p class="remote-help">{{ paused ? tr('技能已暂停。切回聊天或工作模式后，会继续使用已选技能。') : tr('选中的 Skills 会将完整指引加入当前会话。工具权限仍由工具设置管理。') }}</p>
-    <label class="remote-search"><RemoteIcon name="search" /><input v-model="search" :placeholder="tr('查找技能')" /></label>
-    <article v-for="skill in visible" :key="skill.id" class="remote-manager-card">
-      <header class="remote-purpose-actions"><strong>{{ skill.name || skill.id }}</strong><RoomSwitch :model-value="selected.includes(skill.id)" :label="skill.name || skill.id" :disabled="paused || busy || unresolved || !online" @update:model-value="toggle(skill.id, $event)" /></header>
-      <p>{{ skill.description }}</p>
-    </article>
-    <p v-if="data && !visible.length" class="room-empty">{{ tr('当前会话没有可选技能') }}</p>
-    <div class="remote-purpose-actions">
-      <RemoteAction icon="refresh" :disabled="busy" @click="run(load)">{{ t('刷新') }}</RemoteAction>
-      <RemoteAction icon="check" tone="primary" :disabled="paused || busy || unresolved || !online || !hasChanges" @click="run(save)">{{ tr('保存技能选择') }}</RemoteAction>
-      <RemoteAction v-if="unresolved" icon="alert" @click="$emit('pending')">{{ tr('查看操作状态') }}</RemoteAction>
+    <div class="thread-tool-filter">
+      <label class="remote-search"><RemoteIcon name="search" /><input v-model="search" type="search" :placeholder="tr('查找技能')" :aria-label="tr('查找技能')" /></label>
+      <button type="button" class="room-icon-button" :aria-label="t('刷新')" :disabled="busy || !online || hasChanges" @click="run(load)"><RemoteIcon name="refresh" /></button>
     </div>
+    <RemoteAction v-if="unresolved" icon="alert" @click="$emit('pending')">{{ tr('查看操作状态') }}</RemoteAction>
+    <section v-if="data" class="thread-tool-section" data-section="skills">
+      <h3><RemoteIcon name="skill" /><span>{{ t('可选技能') }}</span><small>{{ selected.length }} / {{ data.skills.length }}</small></h3>
+      <article v-for="skill in visible" :key="skill.id" class="thread-tool-row" :data-state="selected.includes(skill.id) ? 'skill' : 'manual-disabled'">
+        <span class="thread-tool-symbol"><RemoteIcon name="skill" /></span>
+        <div class="thread-tool-copy"><strong>{{ skill.name || skill.id }}</strong><p v-if="skill.description">{{ skill.description }}</p></div>
+        <RoomSwitch :model-value="selected.includes(skill.id)" :label="skill.name || skill.id" :disabled="paused || busy || unresolved || !online" @update:model-value="toggle(skill.id, $event)" />
+      </article>
+      <p v-if="!visible.length" class="room-empty">{{ data.skills.length ? t('没有找到对应内容') : tr('当前会话没有可选技能') }}</p>
+    </section>
+    <p v-else-if="busy" class="remote-help" role="status">{{ t('正在读取…') }}</p>
   </section>
 </template>
 <script setup>
@@ -54,6 +57,8 @@ async function save() {
   notice.value = tr('技能选择已保存，下次回复生效')
   emit('updated')
 }
-defineExpose({ busy, hasChanges })
+const canSave = computed(() => !props.paused && online.value && !busy.value && !unresolved.value && hasChanges.value)
+function saveSelection() { if (canSave.value) return run(save) }
+defineExpose({ busy, hasChanges, canSave, saveSelection })
 onMounted(() => run(load))
 </script>

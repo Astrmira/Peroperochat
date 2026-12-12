@@ -5,6 +5,7 @@ export interface ChoiceOption {
   value: string | number | boolean | null
   label: string
   shortLabel?: string
+  icon?: string
   description?: string
   disabled?: boolean
 }

@@ -1,0 +1,49 @@
+/* 只切换图形，沿用每个按钮的尺寸、配色和交互状态。 */
+[data-icons="keyline"] .original-mark,
+:root:not([data-icons="keyline"]) .keyline-mark { display: none; }
+.keyline-mark {
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill-opacity: 1;
+}
+.keyline-mark [fill-opacity="0.4"] { fill-opacity: .26; }
+[data-theme="dark"] .keyline-mark [fill-opacity="0.4"] { fill-opacity: .3; }
+:is(.tag, .link, .step, .message-actions, .identity, .device-nav) .keyline-mark { stroke-width: 1.95; }
+
+.icon-choice button { padding-inline: 10px; font-weight: 600; }
+@media (max-width: 1230px) {
+  .edition, .lights button span:last-child { display: none; }
+  .studio-tools { gap: 7px; }
+  .lights button { padding-inline: 8px; }
+}
+@media (min-width: 701px) and (max-width: 950px) {
+  .studio-bar { grid-template-columns: auto 1fr auto; gap: 12px; }
+  .wordmark strong { display: none; }
+  .board-nav { justify-content: center; gap: 16px; }
+}
+@media (max-width: 700px) {
+  .studio-tools { gap: 3px; }
+  .lights button { padding-inline: 6px; }
+  .icon-choice button { font-size: 12px; padding-inline: 8px; }
+}
+@media (max-width: 550px) {
+  /* 窄屏将分组导航独立成行，留出完整的切换按钮。 */
+  .studio-bar {
+    height: calc(86px + env(safe-area-inset-top));
+    grid-template-columns: 1fr auto;
+    grid-template-rows: 46px 40px;
+    gap: 0;
+  }
+  .wordmark { display: flex; gap: 4px; }
+  .wordmark strong { display: block; font-size: 13px; }
+  .studio-tools { grid-area: 1 / 2; }
+  .board-nav { grid-area: 2 / 1 / 3 / -1; justify-content: space-evenly; gap: 6px; }
+  .device { height: calc(100dvh - 142px - env(safe-area-inset-top)); }
+}
+@media (max-width: 500px) {
+  .device { height: calc(100dvh - 132px - env(safe-area-inset-top)); }
+}
+@media (max-width: 355px) {
+  .wordmark strong { display: none; }
+}

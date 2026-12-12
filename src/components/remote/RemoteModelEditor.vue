@@ -1,18 +1,31 @@
 <template>
   <div ref="editorRoot" class="model-editor" @invalid.capture="revealInvalid">
-    <header class="model-editor-hero">
-      <span class="model-editor-brand"><BrandIcon :brand="brand" :size="32" /></span>
-      <div><small>{{ t(recordId ? '模型配置' : '添加模型') }}</small><h3>{{ modelValue.name || modelValue.modelId || t('为聊天选一个模型') }}</h3><p>{{ modelValue.modelId || t('从服务商列表选择，也可以手动填写') }}</p></div>
-      <RemoteIcon class="model-editor-ornament" name="bow" />
-    </header>
     <nav class="model-editor-tabs" :aria-label="t('模型配置分区')"><button v-for="item in tabs" :key="item.id" type="button" :class="{ selected: tab === item.id }" :aria-pressed="tab === item.id" :aria-controls="`${panelId}-${item.id}`" @click="changeTab(item.id)"><RemoteIcon :name="item.icon" />{{ t(item.label) }}</button></nav>
 
     <section v-show="tab === 'main'" :id="`${panelId}-main`" data-model-panel="main" class="model-editor-panel" :class="{ 'is-active': tab === 'main' }" :aria-label="t('模型')">
-      <div class="model-editor-section model-identity-section"><header><span class="model-section-icon"><RemoteIcon name="model-chip" /></span><div><h4>{{ t('模型身份') }}</h4><p>{{ t('给它一个好认的名字') }}</p></div></header>
-        <RemoteFields :model-value="modelValue" :fields="pick(['name', 'modelId']).map(field => ({ ...field, label: field.key === 'name' ? t('显示名称') : t('模型 ID'), max: field.key === 'name' ? 100 : field.max }))" :disabled="disabled" @update:model-value="update"><template #modelId><RemoteModelCatalog kind="models" :model-value="modelValue" :record-id="recordId" :disabled="disabled" @select="selectModel" /></template></RemoteFields>
-      </div>
-      <button type="button" class="model-connection-link" @click="changeTab('connection')"><span class="model-connection-mark"><RemoteIcon name="connection" /></span><span><small>{{ t(sharedConnection ? '共享连接' : '独立连接') }}</small><strong>{{ connectionName }}</strong></span><RemoteIcon name="next" /></button>
-      <div class="model-editor-glance"><span><ReasoningIcon :level="reasoningLevel(modelValue.reasoningEffort)" />{{ t('思考') }}<strong>{{ reasoningLabel }}</strong></span><span><RemoteIcon name="pulse" />{{ t(modelValue.stream ? '流式回复' : '完整回复') }}</span><span v-if="modelValue.enableVision"><RemoteIcon name="image" />{{ t('图片理解') }}</span><span v-if="modelValue.enableAudioInput"><RemoteIcon name="audio" />{{ t('音频输入') }}</span></div>
+      <label v-if="has('name')" class="model-name-field">
+        <span>{{ t('显示名称') }}</span>
+        <span class="model-value-control">
+          <BrandIcon :brand="brand" :size="21" fallback="model" />
+          <input :value="modelValue.name || ''" :disabled="disabled" required maxlength="100" autocomplete="off" @input="set('name', inputValue($event))" />
+        </span>
+      </label>
+      <RemoteModelCatalog kind="models" :active="tab === 'main'" :model-value="modelValue" :record-id="recordId" :max-length="pick(['modelId'])[0]?.max" :disabled="disabled" @input="set('modelId', $event)" @select="selectModel" />
+      <button type="button" class="model-connection-link" @click="changeTab('connection')">
+        <RemoteIcon name="connection" /><span>{{ t(sharedConnection ? '共享连接' : '独立连接') }}</span><strong>{{ connectionName }}</strong><RemoteIcon name="next" />
+      </button>
+      <section class="model-summary">
+        <header><h4>{{ t('模型能力') }}</h4><button type="button" @click="changeTab('response')"><RemoteIcon name="tuning" />{{ t('调参') }}</button></header>
+        <div class="model-editor-glance">
+          <span data-ui-tone="violet"><RemoteIcon name="thought" />{{ t('思考') }} · {{ reasoningLabel }}</span>
+          <span data-ui-tone="mint"><RemoteIcon name="pulse" />{{ t(modelValue.stream ? '流式回复' : '完整回复') }}</span>
+          <span v-if="modelValue.enableVision" data-ui-tone="blue"><RemoteIcon name="image" />{{ t('图片理解') }}</span>
+          <span v-if="modelValue.enableAudioInput" data-ui-tone="rose"><RemoteIcon name="mic" />{{ t('音频输入') }}</span>
+        </div>
+        <button v-if="has('contextWindowTokens')" type="button" class="model-connection-link" @click="changeTab('response')">
+          <RemoteIcon name="notebook" /><span>{{ t('上下文窗口') }}</span><strong>{{ modelValue.contextWindowTokens || t('默认') }}</strong><RemoteIcon name="next" />
+        </button>
+      </section>
       <RemoteFields v-if="has('isDefault')" :model-value="modelValue" :fields="pick(['isDefault'])" :disabled="disabled" @update:model-value="update" />
     </section>
 
@@ -25,7 +38,7 @@
 
     <section v-show="tab === 'connection'" :id="`${panelId}-connection`" data-model-panel="connection" class="model-editor-panel" :class="{ 'is-active': tab === 'connection' }" :aria-label="t('连接')">
       <div class="model-editor-section model-source-section"><header><span class="model-section-icon"><RemoteIcon name="connection" /></span><div><h4>{{ t('服务商连接') }}</h4><p>{{ t('复用已保存的连接，或单独配置') }}</p></div></header><RemoteFields :model-value="modelValue" :fields="pick(['providerConnectionId']).map(field => ({ ...field, label: t('选择连接') }))" :disabled="disabled" @update:model-value="update" /><RemoteFields v-if="modelValue.providerConnectionId" :model-value="modelValue" :fields="pick(['connectionOverride']).map(field => ({ ...field, label: t('单独设置此模型的连接') }))" :disabled="disabled" @update:model-value="update" /><div v-if="sharedConnection" class="model-shared-note"><RemoteIcon name="shield" /><span>{{ t('使用服务商中保存的地址与密钥') }}</span></div></div>
-      <div v-show="!sharedConnection" class="model-editor-section model-credentials-section"><header><span class="model-section-icon"><RemoteIcon name="shield" /></span><div><h4>{{ t('连接信息') }}</h4></div></header><RemoteFields :model-value="modelValue" :fields="pick(['provider', 'connectionProtocol', 'connectionAuthMode', 'apiBase', 'apiKey']).map(field => ({ ...field, label: ({ provider: t('服务类型'), connectionProtocol: t('API 协议'), connectionAuthMode: t('授权方式'), apiBase: t('API 地址'), apiKey: t('API 密钥') })[field.key] }))" :disabled="disabled" @update:model-value="update" /></div>
+      <div v-if="!sharedConnection" class="model-editor-section model-credentials-section"><header><span class="model-section-icon"><RemoteIcon name="shield" /></span><div><h4>{{ t('连接信息') }}</h4></div></header><RemoteFields :model-value="modelValue" :fields="pick(['provider', 'connectionProtocol', 'connectionAuthMode', 'apiBase', 'apiKey']).map(field => ({ ...field, label: ({ provider: t('服务类型'), connectionProtocol: t('API 协议'), connectionAuthMode: t('授权方式'), apiBase: t('API 地址'), apiKey: t('API 密钥') })[field.key] }))" :disabled="disabled" @update:model-value="update" /></div>
       <details v-if="pick(['wireApi', 'providerType', 'brand']).length" class="model-advanced"><summary><RemoteIcon name="settings" /><span>{{ t('接口与兼容') }}</span><RemoteIcon name="down" /></summary><RemoteFields :model-value="modelValue" :fields="pick(['wireApi', 'providerType', 'brand'])" :disabled="disabled" @update:model-value="update" /></details>
       <details v-if="remaining.length" class="model-advanced" :open="remaining.some(field => field.required) || undefined"><summary><RemoteIcon name="settings" /><span>{{ t('其他参数') }}</span><RemoteIcon name="down" /></summary><RemoteFields :model-value="modelValue" :fields="remaining" :disabled="disabled" @update:model-value="update" /></details>
     </section>
@@ -35,6 +48,7 @@
 <script setup>
 import { computed, ref, useId, nextTick } from 'vue'
 import BrandIcon from '../companion/BrandIcon.vue'
+import { inputValue } from '../../utils/domEvents'
 import RoomSwitch from '../companion/RoomSwitch.vue'
 import RemoteFields from './RemoteFields.vue'
 import RemoteIcon from './RemoteIcon.vue'
@@ -48,9 +62,9 @@ import { t, remoteChoiceLabel } from '../../i18n/remote'
 
 const props = defineProps({ modelValue: { type: Object, required: true }, fields: { type: /** @type {import('vue').PropType<import('../../types/ui').FormField[]>} */ (Array), default: () => [] }, recordId: [String, Number], disabled: Boolean })
 const emit = defineEmits(['update:modelValue'])
-const tab = ref(props.recordId ? 'response' : 'main'), panelId = `model-panel-${useId()}`
+const tab = ref('main'), panelId = `model-panel-${useId()}`
 const editorRoot = ref(null)
-const tabs = [{ id: 'main', label: '模型', icon: 'model-chip' }, { id: 'response', label: '调参', icon: 'sampling' }, { id: 'connection', label: '连接', icon: 'connection' }]
+const tabs = [{ id: 'main', label: '基础', icon: 'model-chip' }, { id: 'response', label: '调参', icon: 'tuning' }, { id: 'connection', label: '连接', icon: 'connection' }]
 const brand = computed(() => resolveModelBrand(props.modelValue.modelId) || resolveProviderBrand(props.modelValue.provider, props.modelValue.apiBase))
 const sharedConnection = computed(() => !!props.modelValue.providerConnectionId && !props.modelValue.connectionOverride)
 const connectionName = computed(() => {
@@ -105,75 +119,43 @@ async function revealInvalid(event) {
 </script>
 
 <style scoped>
-.model-editor{--model-soft:color-mix(in srgb,var(--room-accent) 8%,var(--room-surface));min-width:0;padding-top:2px}
-.model-editor-hero{position:relative;display:flex;align-items:center;gap:13px;min-height:99px;padding:17px 15px;margin-bottom:15px;border:1px solid color-mix(in srgb,var(--room-accent) 25%,var(--room-line));border-radius:20px 20px 20px 7px;background:linear-gradient(115deg,var(--model-soft),var(--room-surface));overflow:hidden}
-.model-editor-brand{display:grid;place-items:center;flex:none;width:54px;height:54px;border:1px solid var(--room-line);border-radius:17px;background:var(--room-surface);box-shadow:0 4px 12px #23364b08}
-.model-editor-hero>div{position:relative;z-index:1;flex:1;min-width:0}
-.model-editor-hero small{font-size:10px;color:var(--room-accent);letter-spacing:.04em}
-.model-editor-hero h3{font-size:19px;line-height:1.5;font-weight:650;margin:3px 0;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.model-editor-hero p{font-size:11px;color:var(--room-muted);margin:0;line-height:1.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.model-editor-ornament{position:absolute;width:83px;height:83px;right:-17px;top:-14px;transform:rotate(17deg);color:var(--room-accent);opacity:.07}
-.model-editor-tabs{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:4px;padding:5px;border:1px solid var(--room-line);border-radius:14px;background:var(--room-subtle);margin-bottom:18px;box-shadow:0 3px 10px #24374c05}
-.model-editor-tabs>button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:8px 5px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--room-muted);font:inherit;font-size:12px;cursor:pointer;transition:background .16s,color .16s,transform .16s}
-.model-editor-tabs>button>svg{width:17px;height:17px;flex:none}
-.model-editor-tabs>button.selected{border-color:var(--room-line);background:var(--room-surface);color:var(--room-accent);font-weight:600;box-shadow:0 2px 6px #26384b08}
-.model-editor-tabs>button:active{transform:scale(.97)}
-.model-editor-tabs>button:focus-visible,.model-connection-link:focus-visible,.model-reasoning-options>button:focus-visible{outline:2px solid var(--room-accent);outline-offset:2px}
-.model-editor-panel.is-active{animation:model-panel-in .16s ease}
-.model-editor-section{margin:0 0 18px;padding:15px 14px;border:1px solid var(--room-line);border-radius:17px;background:var(--room-surface);min-width:0}
-.model-editor-section>header{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.model-editor-section>header>div{min-width:0;flex:1}
-.model-section-icon{display:grid;place-items:center;width:33px;height:33px;flex:none;border-radius:10px;background:var(--model-soft);color:var(--room-accent)}
-.model-section-icon>svg{width:21px;height:21px}
-.model-editor-section h4{font-size:13px;line-height:1.5;font-weight:650;margin:0}
-.model-editor-section header p{font-size:10px;line-height:1.6;color:var(--room-muted);margin:3px 0 0}
-.model-editor-section :deep(.remote-fields){margin:0;gap:16px}
-.model-editor-section :deep(.remote-field>span){font-size:11px;color:var(--room-muted)}
-.model-editor-section :deep(.remote-field input),.model-editor-section :deep(.remote-select){min-height:46px;border-radius:11px;font-size:13px;background:var(--room-subtle)}
-.model-editor-section :deep(input:user-invalid){border-color:var(--room-danger,#b6506b)}
-.model-identity-section :deep(.remote-field input[required]){font-weight:500;color:var(--room-ink)}
-.model-identity-section :deep(.remote-model-catalog){padding-top:2px;margin-top:2px}
-.model-connection-link{display:flex;align-items:center;gap:11px;width:100%;min-height:75px;padding:12px 13px;border:1px dashed color-mix(in srgb,var(--room-accent) 35%,var(--room-line));border-radius:15px;background:var(--model-soft);color:var(--room-ink);font:inherit;text-align:left;cursor:pointer}
-.model-connection-mark{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:11px;background:var(--room-surface);color:var(--room-accent)}
-.model-connection-mark>svg{width:20px;height:20px}
-.model-connection-link>span:nth-child(2){flex:1;min-width:0}
-.model-connection-link small{display:block;font-size:10px;color:var(--room-muted);margin-bottom:4px}
-.model-connection-link strong{display:block;font-size:12px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.model-connection-link>svg{width:15px;height:15px;color:var(--room-accent);flex:none}
-.model-editor-glance{display:flex;gap:10px 13px;flex-wrap:wrap;padding:13px 2px 3px;color:var(--room-muted);font-size:10px;line-height:1.6}
-.model-editor-glance>span{display:inline-flex;align-items:center;gap:4px}
-.model-editor-glance svg{width:14px;height:14px;color:var(--room-accent)}
-.model-editor-glance strong{font-weight:500;color:var(--room-ink);margin-left:2px}
-.model-reasoning-section{background:linear-gradient(140deg,color-mix(in srgb,var(--room-accent) 5%,var(--room-surface)),var(--room-surface))}
-.model-reasoning-options{display:flex;flex-wrap:wrap;gap:7px}
-.model-reasoning-options>button{min-height:38px;flex:1 0 22%;padding:7px;border:1px solid var(--room-line);border-radius:9px;background:var(--room-surface);color:var(--room-muted);font:inherit;font-size:11px;cursor:pointer;transition:background .15s,border-color .15s}
-.model-reasoning-options>button.selected{color:var(--room-accent);border-color:var(--room-accent);background:var(--model-soft);font-weight:600;box-shadow:inset 0 -2px color-mix(in srgb,var(--room-accent) 30%,transparent)}
-.model-number-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.model-sampling-section{border:0;background:var(--room-subtle);padding:14px 10px 10px}
-.model-sampling-section>header{padding:0 4px}
-.model-capability-section{padding-bottom:5px}
-.model-capability-list{display:grid}
-.model-capability{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--room-line);cursor:pointer}
-.model-capability:last-child{border:0}
-.model-capability-icon{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:10px;background:var(--room-subtle);color:var(--room-muted);transition:background .15s,color .15s}
-.model-capability-icon>svg{width:20px;height:20px}
-.model-capability.enabled .model-capability-icon{background:var(--model-soft);color:var(--room-accent)}
-.model-capability>span:nth-child(2){flex:1;min-width:0}
-.model-capability strong{display:block;font-size:12px;line-height:1.6;font-weight:550}
-.model-capability small{display:block;color:var(--room-muted);font-size:10px;line-height:1.6;margin-top:3px}
-.model-advanced{margin:0 0 13px;border:1px solid var(--room-line);border-radius:13px;min-width:0}
-.model-advanced>summary{display:flex;align-items:center;gap:8px;min-height:47px;padding:10px 13px;list-style:none;font-size:11px;cursor:pointer;color:var(--room-muted)}
-.model-advanced>summary>svg{width:16px;height:16px;flex:none}
-.model-advanced>summary>span{flex:1}
-.model-advanced>summary>svg:last-child{width:13px;transition:transform .16s}
-.model-advanced[open]>summary>svg:last-child{transform:rotate(180deg)}
-.model-advanced>:deep(.remote-fields){padding:4px 13px 14px;margin:0;gap:14px}
-.model-shared-note{display:flex;align-items:center;gap:7px;padding:11px;margin-top:12px;border-radius:10px;background:var(--model-soft);color:var(--room-accent);font-size:11px;line-height:1.7}
-.model-shared-note>svg{width:17px;height:17px;flex:none}
-.model-source-section :deep(.remote-field.is-switch){margin-top:14px}
-.model-editor button:disabled{opacity:.45;cursor:default}
-@keyframes model-panel-in{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.model-editor-panel.is-active{animation:none}.model-editor-tabs>button,.model-reasoning-options>button,.model-capability-icon,.model-advanced>summary>svg:last-child{transition:none}}
-:global([data-reduce-motion=true]) .model-editor-panel.is-active{animation:none}
-:global([data-reduce-motion=true]) .model-editor-tabs>button,:global([data-reduce-motion=true]) .model-reasoning-options>button,:global([data-reduce-motion=true]) .model-capability-icon,:global([data-reduce-motion=true]) .model-advanced>summary>svg:last-child{transition:none}
+.model-editor { min-width: 0; }
+.model-editor-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-bottom: 20px; }
+.model-editor-tabs button, .model-summary header button, .model-connection-link {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0;
+  padding: 0 6px; border: 0; background: none; color: var(--ui-accent); font: inherit; cursor: pointer;
+}
+.model-editor-tabs button svg { width: 17px; height: 17px; }
+.model-editor-panel { min-width: 0; }
+.model-editor-panel.is-active { display: grid; gap: 18px; }
+.model-name-field { display: grid; gap: 7px; min-width: 0; font-size: 13px; font-weight: 550; }
+.model-connection-link { justify-content: flex-start; padding: 0; gap: 10px; min-height: 44px; color: var(--ui-ink); font-size: 14px; text-align: start; }
+.model-connection-link > svg { flex: none; width: 19px; height: 19px; color: var(--ui-blue); }
+.model-connection-link > strong { margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 450; color: var(--ui-muted); }
+.model-connection-link > svg:last-child { width: 15px; color: var(--ui-muted); }
+.model-summary { min-width: 0; padding-block: 8px 2px; border-block: 1px solid var(--ui-line); }
+.model-summary header, .model-editor-section > header, .model-advanced summary { display: flex; align-items: center; gap: 9px; }
+.model-summary header { justify-content: space-between; }
+.model-summary header button { min-height: 38px; font-size: 13px; }
+.model-summary header svg { width: 15px; height: 15px; }
+.model-summary .model-connection-link { width: 100%; }
+.model-editor-glance { display: flex; gap: 8px; flex-wrap: wrap; padding-block: 6px 10px; }
+.model-editor-glance > span { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 4px 9px; font-size: 12px; line-height: 1.5; border-radius: 8px; color: var(--ui-tone); background: var(--ui-tone-soft); }
+.model-editor-glance svg { width: 15px; height: 15px; }
+.model-editor-section { display: grid; gap: 14px; min-width: 0; }
+.model-editor h4 { margin: 0; color: var(--ui-ink); font-size: 15px; font-weight: 650; }
+.model-editor-section header p { margin: 3px 0 0; color: var(--ui-muted); font-size: 12px; }
+.model-section-icon, .model-capability-icon { display: inline-flex; color: var(--ui-tone,var(--ui-accent)); }
+.model-section-icon > svg, .model-capability-icon > svg { width: 20px; height: 20px; }
+.model-number-grid { display: grid; gap: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.model-capability { display: flex; align-items: center; gap: 10px; padding: 9px 0; min-height: 48px; }
+.model-capability + .model-capability { border-top: 1px solid var(--ui-line); }
+.model-capability > span:nth-child(2) { flex: 1; min-width: 0; }
+.model-capability strong { font-size: 14px; font-weight: 500; }
+.model-capability small, .model-shared-note { display: block; font-size: 12px; color: var(--ui-muted); }
+.model-advanced { border-top: 1px solid var(--ui-line); }
+.model-advanced summary { list-style: none; min-height: 48px; cursor: pointer; font-size: 14px; }
+.model-advanced summary svg, .model-shared-note svg { width: 17px; height: 17px; color: var(--ui-blue); vertical-align: middle; }
+.model-advanced summary svg:last-child { margin-inline-start: auto; }
+.model-advanced[open] summary svg:last-child { transform: rotate(180deg); }
 </style>

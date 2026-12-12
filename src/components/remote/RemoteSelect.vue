@@ -5,11 +5,11 @@
     <Transition name="soft-popover">
       <section v-if="open && usePopover" class="remote-compact-popover remote-themed" data-ui="soft" role="dialog" :aria-label="label" :data-remote-theme="remoteTheme?.mode" :data-journal="remoteTheme?.mode" :data-reduce-motion="remoteTheme?.reduceMotion" :style="[popoverStyle, remoteTheme?.style]">
         <label v-if="options.length > 8" class="remote-search"><RemoteIcon name="search" /><input v-model="search" type="search" :placeholder="t('输入关键词查找')" :aria-label="t('输入关键词查找')" /></label>
-        <div class="remote-select-options"><button v-for="item in filtered" :key="String(item.value)" type="button" :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :aria-pressed="modelValue === item.value" :class="{ selected: modelValue === item.value }" @click="choose(item.value)"><span>{{ item.label }}<small v-if="item.description">{{ item.description }}</small></span><RemoteIcon v-if="modelValue === item.value" name="check" /></button><p v-if="!filtered.length" class="room-empty">{{ t('没有找到对应内容') }}</p></div>
+        <div class="remote-select-options"><button v-for="item in filtered" :key="String(item.value)" type="button" :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :aria-pressed="modelValue === item.value" :class="{ selected: modelValue === item.value }" @click="choose(item.value)"><RemoteIcon v-if="item.icon" :name="item.icon" /><span>{{ item.label }}<small v-if="item.description">{{ item.description }}</small></span><RemoteIcon v-if="modelValue === item.value" name="check" /></button><p v-if="!filtered.length" class="room-empty">{{ t('没有找到对应内容') }}</p></div>
       </section>
     </Transition>
   </Teleport>
-  <RoomDrawer v-if="open && !usePopover" :title="label" @close="open = false"><label v-if="options.length > 8" class="remote-search"><RemoteIcon name="search" /><input v-model="search" type="search" :placeholder="t('输入关键词查找')" :aria-label="t('输入关键词查找')" /></label><div class="remote-select-options"><button v-for="item in filtered" :key="String(item.value)" type="button" :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :aria-pressed="modelValue === item.value" :class="{ selected: modelValue === item.value }" @click="choose(item.value)"><span>{{ item.label }}<small v-if="item.description">{{ item.description }}</small></span><RemoteIcon v-if="modelValue === item.value" name="check" /></button><p v-if="!filtered.length" class="room-empty">{{ t('没有找到对应内容') }}</p></div></RoomDrawer>
+  <RoomDrawer v-if="open && !usePopover" :title="label" @close="open = false"><label v-if="options.length > 8" class="remote-search"><RemoteIcon name="search" /><input v-model="search" type="search" :placeholder="t('输入关键词查找')" :aria-label="t('输入关键词查找')" /></label><div class="remote-select-options"><button v-for="item in filtered" :key="String(item.value)" type="button" :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :aria-pressed="modelValue === item.value" :class="{ selected: modelValue === item.value }" @click="choose(item.value)"><RemoteIcon v-if="item.icon" :name="item.icon" /><span>{{ item.label }}<small v-if="item.description">{{ item.description }}</small></span><RemoteIcon v-if="modelValue === item.value" name="check" /></button><p v-if="!filtered.length" class="room-empty">{{ t('没有找到对应内容') }}</p></div></RoomDrawer>
 </template>
 <script setup>
 import { ref, computed, watch, inject, onBeforeUnmount } from 'vue'
@@ -42,6 +42,7 @@ function toggleOpen() {
   open.value = true
 }
 function choose(value) { if (props.disabled || props.options.find(option => option.value === value)?.disabled) return; emit('update:modelValue', value); open.value = false }
+defineExpose({ showOptions() { if (!open.value) toggleOpen() } })
 watch(open, value => {
   search.value = ''
   if (typeof window === 'undefined') return

@@ -1,0 +1,177 @@
+/* 三类会话共用阅读区与输入区，主题色只标记当前会话和发言者。 */
+.remote-workspace[data-ui] .remote-conversation {
+  --dialogue-key: var(--ui-accent);
+  --dialogue-mine: var(--ui-rose-soft);
+}
+.remote-workspace[data-ui] .remote-conversation:has(.has-side-header) {
+  --dialogue-key: var(--ui-violet);
+  --dialogue-mine: var(--ui-violet-soft);
+}
+.remote-workspace[data-ui] .phase-rooms { --dialogue-key: var(--ui-mint); --dialogue-mine: var(--ui-mint-soft); }
+.remote-workspace[data-ui] :is(.chat-stage,.phase-room-stage) {
+  --dialogue-bubble: color-mix(in srgb, var(--dialogue-key) 5%, var(--ui-paper));
+  --dialogue-sky: color-mix(in srgb, var(--dialogue-key) 7%, var(--ui-paper));
+}
+.remote-workspace[data-ui] .chat-stage.has-side-header { flex-direction: column; }
+.remote-workspace[data-ui] .chat-stage.has-side-header .remote-transcript { padding-top: 15px; }
+.remote-workspace[data-ui] .chat-room-header > .chat-float-action {
+  pointer-events: auto; width: 40px; height: 40px;
+  background: var(--ui-raised); box-shadow: 0 3px 14px color-mix(in srgb,var(--ui-ink) 7%,transparent);
+}
+.remote-workspace[data-ui] :is(.chat-room-header.chat-side-bar, .phase-room-heading.room-conversation-bar) {
+  position: relative; flex: none; display: flex; align-items: center; gap: 5px;
+  min-height: calc(62px + env(safe-area-inset-top));
+  padding: calc(6px + env(safe-area-inset-top)) max(9px, calc((100% - 780px) / 2)) 7px;
+  border: 0; border-bottom: 1px solid var(--ui-line); border-radius: 0;
+  box-shadow: none; background: var(--ui-paper);
+}
+.remote-workspace[data-ui] :is(.chat-side-bar,.room-conversation-bar)::after { display: none; }
+.remote-workspace[data-ui] :is(.chat-side-bar,.room-conversation-bar) :is(.chat-float-circle,.chat-float-action) {
+  flex: none; padding: 0; width: 40px; height: 40px; border: 0; box-shadow: none; background: transparent; color: var(--ui-ink);
+}
+.remote-workspace[data-ui] .room-conversation-bar .room-weather { color: var(--ui-amber); }
+.remote-workspace[data-ui] .chat-side-title {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  border: 0; padding: 0; background: none; font: inherit; text-align: start; color: var(--ui-ink); cursor: pointer;
+}
+.remote-workspace[data-ui] .chat-side-title > :is(.character-avatar,img,svg) {
+  width: 38px; height: 38px; flex: none; border: 0; border-radius: 50%; box-shadow: none; object-fit: cover;
+}
+.remote-workspace[data-ui] .room-conversation-bar .chat-side-title > :is(img,svg) { border-radius: 13px; color: var(--ui-mint); }
+.chat-side-title > span { display: grid; gap: 3px; min-width: 0; }
+.chat-side-title strong, .chat-side-title small { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; line-height: 1.4; }
+.chat-side-title strong { font-size: 16px; font-weight: 650; }
+.remote-workspace[data-ui] .chat-side-title small { font-size: 12px; color: var(--ui-muted); }
+.chat-side-title small svg { width: 14px; height: 14px; color: var(--dialogue-key); vertical-align: -2px; margin-inline: 0 4px; }
+.chat-side-title small svg:last-child { margin-inline: 4px 0; color: var(--ui-muted); }
+.remote-workspace[data-ui] .chat-room-header .chat-side-mode .remote-select:not(.is-compact) {
+  display: flex; align-items: center; width: auto; max-width: 26vw; gap: 4px;
+  min-height: 34px; font-size: 12px; padding: 5px 8px; border: 0;
+  background: var(--ui-violet-soft); color: var(--ui-violet); border-radius: 11px;
+}
+.chat-side-mode .remote-select > svg:first-child { display: none; }
+.remote-workspace[data-ui] .chat-side-mode .remote-select > svg:last-child { color: inherit; flex: none; width: 13px; }
+.remote-workspace[data-ui]:not([data-background=active]) :is(.remote-transcript,.phase-room-history) {
+  background: linear-gradient(155deg,var(--dialogue-sky),var(--ui-paper) min(32%,210px));
+}
+.remote-workspace[data-ui][data-background=active] .room-conversation-bar { background: var(--bg-shell-fill); }
+.remote-workspace[data-ui] .chat-stage .remote-transcript { scroll-padding-block: 84px 16px; }
+.remote-workspace[data-ui] .has-side-header .remote-transcript { scroll-padding-top: 12px; }
+.remote-workspace[data-ui] .chat-turn, .remote-workspace[data-ui] .phase-group-message {
+  --rich-font-size: max(15px, var(--ui-text));
+  overflow-wrap: anywhere;
+}
+.remote-workspace[data-ui] .chat-stage .chat-turn:not(.is-user) > .remote-surface > .remote-rich-text,
+.remote-workspace[data-ui] .phase-room-stage .phase-group-message:not(.mine) .phase-group-bubble {
+  max-width: min(90%,680px); border-radius: 7px 19px 19px; padding: 10px 14px; background: var(--dialogue-bubble);
+}
+.remote-workspace[data-ui] .chat-stage .chat-turn.is-user > .remote-surface,
+.remote-workspace[data-ui] .phase-room-stage .phase-group-message.mine .phase-group-bubble {
+  border-radius: 19px 7px 19px 19px; padding: 10px 14px; background: var(--dialogue-mine);
+}
+.remote-workspace[data-ui][data-background=active] .chat-stage .chat-turn:not(.is-user) > .remote-surface > .remote-rich-text,
+.remote-workspace[data-ui][data-background=active] .phase-room-stage .phase-group-message:not(.mine) .phase-group-bubble {
+  background: var(--bg-reading-fill);
+}
+.remote-workspace[data-ui] .chat-stage .chat-turn:not(.is-user) > .remote-surface > .remote-rich-text:has(.remote-rich-panel, table, blockquote, h2, h3, ol, ul, p:nth-of-type(3)),
+.remote-workspace[data-ui] .phase-room-stage .phase-group-message:not(.mine) .phase-group-bubble:has(.remote-rich-panel,table,.chat-process[open]) {
+  width: 100%; max-width: 100%; box-sizing: border-box; padding: 14px 15px;
+}
+.remote-workspace[data-ui] .phase-room-stage .phase-group-message > div > header strong { color: var(--ui-mint); font-weight: 600; font-size: 12px; }
+.remote-workspace[data-ui] .phase-group-bubble { transition: transform .15s var(--ui-ease); }
+.remote-workspace[data-ui] .phase-group-bubble.is-pressing { transform: scale(.985); }
+.remote-workspace[data-ui] .phase-room-stage .phase-group-bubble.is-menu-target { box-shadow: 0 0 0 2px var(--ui-mint-edge); }
+.remote-workspace[data-ui] .phase-group-message .phase-group-bubble > .remote-surface { margin: 0; padding: 0; background: transparent; border: 0; box-shadow: none; }
+.remote-workspace[data-ui] .phase-group-message .phase-group-bubble > .remote-surface::before { display: none; }
+.remote-workspace[data-ui] .phase-group-bubble :is(.remote-rich-text,.remote-stream-tail) { min-width: 0; max-width: 100%; }
+.remote-workspace[data-ui] :is(.chat-turn,.phase-group-bubble) .markdown-body blockquote {
+  border-left-color: var(--dialogue-key); background: color-mix(in srgb,var(--dialogue-key) 6%,var(--ui-paper)); color: var(--ui-ink);
+}
+.remote-workspace[data-ui] :is(.chat-turn,.phase-group-bubble) .markdown-body th { color: var(--dialogue-key); background: var(--control-fill); }
+.remote-workspace[data-ui] :is(.chat-turn,.phase-group-bubble) .markdown-body :is(h2,h3) { margin-block: .9em .45em; line-height: 1.45; }
+.remote-workspace[data-ui] :is(.chat-turn,.phase-group-bubble) .markdown-body > :first-child { margin-top: 0; }
+.remote-workspace[data-ui] :is(.chat-turn,.phase-group-bubble) .remote-rich-panel > header { color: var(--dialogue-key); background: var(--control-fill); }
+
+/* 轨迹摘要保持一行，参数和结果只在展开时占用消息空间。 */
+.remote-themed[data-ui] .chat-process {
+  width: fit-content; max-width: 100%; min-width: 0; margin: 0 0 6px; border: 0;
+  border-radius: 12px; background: color-mix(in srgb,var(--ui-violet) 8%,var(--ui-paper));
+  color: var(--ui-violet); overflow: hidden; box-shadow: none;
+}
+.remote-themed[data-ui] .chat-process[open] { width: 100%; }
+.remote-themed[data-ui] .chat-process > summary {
+  display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 10px;
+  color: inherit; font-size: 12px; font-weight: 550; line-height: 1.45; overflow-wrap: anywhere;
+}
+.chat-process > summary svg { width: 15px; height: 15px; flex: none; }
+.chat-process > summary .remote-trace-chevron { margin-inline-start: auto; }
+.chat-process > summary span + span { border-inline-start: 1px solid var(--ui-violet-edge); padding-inline-start: 7px; }
+.chat-process .process-warning { color: var(--ui-amber); }
+.chat-process[data-expanded=true] > summary .remote-trace-chevron { transform: rotate(180deg); }
+.remote-themed[data-ui] .chat-process > .soft-disclosure-body > .soft-disclosure-content > .remote-surface {
+  padding: 2px 8px 8px; background: transparent; margin: 0; border: 0; box-shadow: none; color: var(--ui-ink); min-width: 0;
+}
+.remote-themed[data-ui] :is(.chat-process,.chat-detail-process) :is(.remote-reasoning,.chat-tool-disclosure,.remote-tool-trace) {
+  border: 0; border-radius: 9px; box-shadow: none; margin: 3px 0; min-width: 0;
+}
+.remote-themed[data-ui] :is(.chat-process,.chat-detail-process) :is(.remote-reasoning,.chat-tool-disclosure,.remote-tool-trace) > summary {
+  padding: 5px 8px; min-height: 34px; font-size: 12px; gap: 6px;
+}
+.remote-themed[data-ui] :is(.chat-process,.chat-detail-process) .chat-tool-steps { padding: 0 5px 4px; }
+.remote-themed[data-ui] :is(.chat-process,.chat-detail-process) .remote-tool-body { background: var(--ui-paper); padding: 9px 11px; border-radius: 9px; }
+.remote-themed[data-ui] :is(.chat-process,.chat-detail-process) .remote-reasoning-content {
+  --rich-font-size: 13px; padding: 8px 11px; color: var(--ui-muted); line-height: 1.6; background: var(--ui-paper);
+}
+.remote-themed[data-ui] :is(.chat-process,.chat-detail-process) .remote-trace-text pre {
+  padding: 8px 10px; font: 12px/1.55 ui-monospace,monospace; color: var(--ui-ink); background: var(--control-fill);
+  border: 0; border-radius: 8px; max-height: 14em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* 输入区上方的引用和提及不挤占文本宽度。 */
+.remote-workspace[data-ui] :is(.chat-composer,.phase-group-composer) :is(.chat-input-line,.phase-compose-line) {
+  border-color: var(--ui-contour); border-radius: 22px; background: var(--ui-paper);
+  box-shadow: 0 4px 16px color-mix(in srgb,var(--ui-ink) 6%,transparent);
+}
+.remote-workspace[data-ui] :is(.chat-composer,.phase-group-composer) :is(.chat-input-line,.phase-compose-line):focus-within {
+  border-color: color-mix(in srgb,var(--dialogue-key) 55%,var(--ui-line));
+}
+.remote-workspace[data-ui] .chat-pill-plus { color: var(--dialogue-key); }
+.remote-workspace[data-ui] :is(.chat-composer,.phase-group-composer) :is(.chat-send:not(.is-stop),.phase-group-send):not(:disabled) {
+  color: var(--ui-on-accent); background: color-mix(in srgb,var(--dialogue-key) 82%,#15204b); border-radius: 14px;
+}
+.chat-quoted-draft,.room-recipient { display: flex; align-items: center; gap: 8px; padding: 0 4px 5px 10px; min-width: 0; color: var(--dialogue-key); font-size: 13px; }
+.chat-quoted-draft > span { flex: 1; min-width: 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; color: var(--ui-muted); }
+.chat-quoted-draft svg,.room-recipient svg { width: 16px; height: 16px; }
+.chat-quoted-draft button,.room-recipient button,.room-round-status,.room-invite-action {
+  display: flex; align-items: center; justify-content: center; min-height: 34px; min-width: 34px;
+  cursor: pointer; padding: 0 8px; border: 0; color: inherit; background: none; font: inherit; overflow-wrap: anywhere;
+}
+.room-recipient button:first-child { background: var(--ui-mint-soft); border-radius: 12px; padding-inline: 12px; }
+.room-round-status,.room-invite-action { margin: 0 auto 10px; gap: 7px; border-radius: 12px; font-size: 13px; background: var(--ui-mint-soft); color: var(--ui-mint); }
+.room-round-status.has-failure { color: var(--ui-amber); background: var(--ui-amber-soft); }
+.room-round-status svg,.room-invite-action svg { width: 16px; height: 16px; }
+.room-people-list > :is(button,div) {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; border: 0;
+  padding: 6px 10px; border-radius: 12px; background: none; color: var(--ui-ink); font: inherit; font-size: 14px;
+}
+.room-people-list > button[aria-pressed=true] { color: var(--ui-mint); background: var(--ui-mint-soft); }
+.room-people-list > [data-state=failed] small { color: var(--ui-rose); }
+.room-people-list > :is(button,div) > span:not(.character-avatar) { flex: 1; min-width: 0; text-align: start; overflow-wrap: anywhere; }
+.room-people-list .character-avatar,.room-people-list button > svg:first-child { width: 34px; height: 34px; border-radius: 50%; }
+.room-people-list button > svg:first-child { padding: 6px; color: var(--ui-mint); }
+.room-people-list button > svg:last-child { width: 18px; height: 18px; }
+.room-profile { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--ui-mint-soft); border-radius: 16px; overflow-wrap: anywhere; }
+.room-profile > :is(img,svg) { width: 54px; height: 54px; border-radius: 16px; object-fit: cover; color: var(--ui-mint); flex: none; }
+.room-profile small { display: block; color: var(--ui-muted); margin-top: 4px; }
+.room-member-title { margin: 22px 0 12px; font-size: 15px; }
+.room-member-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(62px,1fr)); gap: 13px 8px; padding-bottom: 20px; border-bottom: 1px solid var(--ui-line); }
+.room-member-grid > button { display: grid; justify-items: center; gap: 6px; cursor: pointer; min-width: 0; font: inherit; font-size: 12px; color: var(--ui-ink); background: none; border: 0; }
+.room-member-grid > button > :is(.character-avatar,svg) { width: 44px; height: 44px; border-radius: 50%; }
+.room-member-grid > button > svg { padding: 10px; background: var(--ui-mint-soft); color: var(--ui-mint); }
+.room-member-grid > button > span { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.room-settings-actions { margin-top: 12px; }
+@media (max-width: 359px) {
+  .remote-workspace[data-ui] :is(.chat-room-header.chat-side-bar,.phase-room-heading.room-conversation-bar) { gap: 0; padding-inline: 4px; }
+  .remote-workspace[data-ui] .chat-side-title { gap: 5px; }
+  .remote-workspace[data-ui] .chat-side-title > :is(.character-avatar,img,svg) { width: 32px; height: 32px; }
+}
